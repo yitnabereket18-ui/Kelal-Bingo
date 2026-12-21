@@ -1,0 +1,435 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-raised: #f8fafc;
+  --fg: #0f172a;
+  --fg-muted: #475569;
+  --border: rgba(15, 23, 42, 0.10);
+  --brand: #b91c1c;
+  --brand-hover: #991b1b;
+  --brand-fg: #ffffff;
+  --gold: #d97706;
+  --gold-bright: #f59e0b;
+  --emerald: #059669;
+  --navy: #16223c;
+  --font-sans: 'Raleway', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-raised: #1a2436;
+  --fg: #f8fafc;
+  --fg-muted: #94a3b8;
+  --border: rgba(248, 250, 252, 0.10);
+  --brand: #dc2626;
+  --brand-hover: #ef4444;
+  --brand-fg: #ffffff;
+  --gold: #f59e0b;
+  --gold-bright: #fbbf24;
+  --emerald: #10b981;
+  --navy: #1e2e4f;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg);
+  color: var(--fg);
+  margin: 0;
+  min-height: 100vh;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes ballPop {
+  0% {
+    transform: scale(0.55) rotate(-8deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.06) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes haloSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitPulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes toastIn {
+  0% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes drumSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tumbleA {
+  0%, 100% { transform: translate(-48px, 34px) rotate(0deg) scale(1); }
+  25% { transform: translate(38px, -42px) rotate(120deg) scale(1.08); }
+  50% { transform: translate(52px, 28px) rotate(240deg) scale(0.95); }
+  75% { transform: translate(-30px, -46px) rotate(310deg) scale(1.05); }
+}
+
+@keyframes tumbleB {
+  0%, 100% { transform: translate(44px, -30px) rotate(0deg) scale(0.96); }
+  25% { transform: translate(-46px, -24px) rotate(-110deg) scale(1.06); }
+  50% { transform: translate(-18px, 48px) rotate(-220deg) scale(1); }
+  75% { transform: translate(48px, 30px) rotate(-320deg) scale(1.08); }
+}
+
+@keyframes tumbleC {
+  0%, 100% { transform: translate(0px, -50px) rotate(0deg) scale(1.04); }
+  30% { transform: translate(50px, 8px) rotate(150deg) scale(0.94); }
+  65% { transform: translate(-44px, 38px) rotate(280deg) scale(1.06); }
+}
+
+@keyframes tumbleD {
+  0%, 100% { transform: translate(-24px, 44px) rotate(0deg) scale(0.95); }
+  33% { transform: translate(-52px, -16px) rotate(-140deg) scale(1.08); }
+  66% { transform: translate(34px, -40px) rotate(-260deg) scale(1); }
+}
+
+.animate-ball-pop {
+  animation: ballPop 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-halo-spin {
+  animation: haloSpin 10s linear infinite;
+}
+
+.animate-orbit-pulse {
+  animation: orbitPulse 1.6s ease-in-out infinite;
+}
+
+.animate-toast-in {
+  animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-drum-spin {
+  animation: drumSpin 2.2s linear infinite;
+}
+
+.animate-drum-spin-reverse {
+  animation: drumSpin 3.4s linear infinite reverse;
+}
+
+.animate-tumble-a {
+  animation: tumbleA 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-tumble-b {
+  animation: tumbleB 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-tumble-c {
+  animation: tumbleC 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-tumble-d {
+  animation: tumbleD 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes goldBorderPulse {
+  0%, 100% {
+    border-color: #f59e0b;
+    box-shadow:
+      0 0 0 3px rgba(245, 158, 11, 0.35),
+      0 0 24px rgba(251, 191, 36, 0.45);
+  }
+  50% {
+    border-color: #fef08a;
+    box-shadow:
+      0 0 0 6px rgba(253, 224, 71, 0.55),
+      0 0 38px rgba(245, 158, 11, 0.72);
+  }
+}
+
+.animate-win-gold {
+  border-color: #f59e0b !important;
+  animation: goldBorderPulse 1.35s ease-in-out infinite;
+}
+
+.perspective-tumbler {
+  perspective: 720px;
+  transform-style: preserve-3d;
+}
+
+@keyframes tumblerOrbSpin {
+  0% {
+    transform: translate3d(-16px, -10px, -30px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.84);
+    filter: brightness(1.08);
+  }
+  30% {
+    transform: translate3d(12px, 6px, 24px) rotateX(190deg) rotateY(120deg) rotateZ(150deg) scale(1.06);
+    filter: brightness(1.18);
+  }
+  65% {
+    transform: translate3d(-8px, -4px, 18px) rotateX(400deg) rotateY(250deg) rotateZ(310deg) scale(0.95);
+    filter: brightness(1.12);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0px) rotateX(540deg) rotateY(360deg) rotateZ(450deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tumblerBallDrop {
+  0% {
+    transform: translate3d(-34px, -22px, -48px) rotateX(-240deg) rotateY(-140deg) rotateZ(-220deg) scale(0.68);
+    opacity: 0.45;
+  }
+  48% {
+    transform: translate3d(3px, 4px, 20px) rotateX(22deg) rotateY(14deg) rotateZ(12deg) scale(1.09);
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(-1px, -5px, 6px) rotateX(-10deg) rotateY(-5deg) rotateZ(-5deg) scale(1.03);
+  }
+  86% {
+    transform: translate3d(0px, 2px, 0px) rotateX(4deg) rotateY(0deg) rotateZ(2deg) scale(0.985);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes recentBallSlideRoll {
+  0% {
+    transform: translate3d(-44px, -4px, -24px) rotateY(-52deg) rotateZ(-260deg) scale(0.72);
+    opacity: 0;
+  }
+  58% {
+    transform: translate3d(5px, 0px, 10px) rotateY(10deg) rotateZ(18deg) scale(1.07);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(-2px, 0px, 2px) rotateY(-4deg) rotateZ(-6deg) scale(0.98);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes hotBallGlowPulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.35),
+      0 0 0 2px rgba(251, 191, 36, 0.55),
+      0 0 14px rgba(245, 158, 11, 0.55);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 3px rgba(255, 255, 255, 0.55),
+      0 0 0 3.5px rgba(254, 240, 138, 0.85),
+      0 0 22px rgba(251, 146, 60, 0.85);
+  }
+}
+
+@keyframes tumblerRailSweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(180%);
+    opacity: 0;
+  }
+}
+
+.animate-tumbler-spin {
+  animation: tumblerOrbSpin 0.46s cubic-bezier(0.35, 0.08, 0.35, 1) forwards;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.animate-tumbler-drop {
+  animation: tumblerBallDrop 0.62s cubic-bezier(0.18, 0.89, 0.32, 1.15) forwards;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.animate-recent-roll {
+  animation: recentBallSlideRoll 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.animate-hot-ball-glow {
+  animation: hotBallGlowPulse 1.75s ease-in-out infinite;
+}
+
+.animate-rail-sweep {
+  animation: tumblerRailSweep 0.68s ease-out forwards;
+}
+
+@keyframes eqVoiceBounce {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes eqAmbienceWave {
+  0%, 100% { transform: scaleY(0.22); }
+  50% { transform: scaleY(0.56); }
+}
+
+.eq-bar-voice {
+  transform-origin: bottom center;
+  animation: eqVoiceBounce 0.56s ease-in-out infinite;
+  will-change: transform;
+}
+
+.eq-bar-ambience {
+  transform-origin: bottom center;
+  animation: eqAmbienceWave 1.65s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ball-pop,
+  .animate-halo-spin,
+  .animate-orbit-pulse,
+  .animate-toast-in,
+  .animate-drum-spin,
+  .animate-drum-spin-reverse,
+  .animate-tumble-a,
+  .animate-tumble-b,
+  .animate-tumble-c,
+  .animate-tumble-d,
+  .animate-win-gold,
+  .animate-tumbler-spin,
+  .animate-tumbler-drop,
+  .animate-recent-roll,
+  .animate-hot-ball-glow,
+  .animate-rail-sweep,
+  .eq-bar-voice,
+  .eq-bar-ambience {
+    animation: none !important;
+  }
+}
+
+/* Tactile glossy bingo ball surfaces */
+.bingo-ball-idle-dark {
+  background: radial-gradient(circle at 32% 28%, #2f4b80 0%, #172747 58%, #0d162a 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 2px 5px rgba(0, 0, 0, 0.32);
+}
+
+.bingo-ball-idle-light {
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e8eef6 60%, #cbd5e1 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+
+.bingo-ball-called {
+  background: radial-gradient(circle at 32% 28%, #fb7185 0%, #dc2626 48%, #7f1d1d 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 3px 10px rgba(220, 38, 38, 0.45);
+}
+
+.bingo-ball-latest {
+  background: radial-gradient(circle at 32% 28%, #fef08a 0%, #f59e0b 45%, #b45309 100%);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.55), 0 0 0 3px rgba(251, 191, 36, 0.55), 0 6px 18px rgba(245, 158, 11, 0.5);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+/* Clean print layout for Happy Bingo Cartela Deck */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable-cartela-area,
+  #printable-cartela-area * {
+    visibility: visible !important;
+  }
+
+  #printable-cartela-area {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-card-page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Happy Bingo",
+  "description": "Offline-ready 75-ball Bingo hall software with signed cartela unlock and coin recharge packages, Amharic voice calling, instant winner checking, reports, and printable card decks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
