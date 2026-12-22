@@ -20,8 +20,7 @@ import { SpectatorQRModal } from './components/SpectatorQRModal';
 import { TvHallDisplay } from './components/TvHallDisplay';
 import { VoiceRecorderModal } from './components/VoiceRecorderModal';
 import { WinnerCheckerModal } from './components/WinnerCheckerModal';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth, isCurrentUserAdmin, testConnection } from './firebase';
+import { FIREBASE_ENABLED } from './firebase';
 import {
   checkPackageUsedInCloud,
   fetchIssuedPackagesFromCloud,
@@ -76,7 +75,9 @@ import {
   checkCartelaWinnerWithClaimInfo,
   computeShuffleCommitHash,
   cryptoShuffleNumbers,
+  findValidWinnersOnLastBall,
   generateShuffleNonce,
+  hasAnyCardWonSoFar,
   isOwnerRole,
   isRoundActivePhase,
 } from './utils/gameRules';
@@ -277,11 +278,10 @@ export default function App() {
     saveSettings(settings);
   }, [settings]);
 
-  // Pre-warm Arada voice clips, test Firestore reachability, and sync developer ECDSA public key on boot
+  // Pre-warm Arada voice clips and sync developer ECDSA public key on boot (Firebase disabled in Phase 1)
   useEffect(() => {
     warmAradaClips();
     syncDeveloperPublicKey().catch(() => {});
-    testConnection().catch(() => {});
     return () => {
       stopAmbience();
       if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
@@ -289,13 +289,12 @@ export default function App() {
   }, []);
 
   const handleCloudSyncNow = useCallback(async () => {
-    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
-    const isAdmin = isCurrentUserAdmin();
+    if (!FIREBASE_ENABLED) return;
     try {
       const [cloudUsed, cloudRounds, cloudIssued] = await Promise.all([
         fetchRedeemedPackagesFromCloud(),
         fetchRoundReportsFromCloud(),
-        isAdmin ? fetchIssuedPackagesFromCloud() : Promise.resolve([]),
+        fetchIssuedPackagesFromCloud(),
       ]);
 
       if (cloudUsed.length > 0) {
@@ -324,7 +323,7 @@ export default function App() {
         });
       }
 
-      if (isAdmin && cloudIssued.length > 0) {
+      if (cloudIssued.length > 0) {
         setIssuedPackages((prev) => {
           const map = new Map<string, IssuedPackageRecord>();
           for (const r of prev) map.set(r.pkgId, r);
@@ -339,25 +338,13 @@ export default function App() {
 
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setLastCloudSyncSummary(
-        `Synced at ${timeStr} · ${cloudUsed.length} redeemed · ${cloudRounds.length} rounds${
-          isAdmin ? ` · ${cloudIssued.length} issued` : ''
-        }`,
+        `Synced at ${timeStr} · ${cloudUsed.length} redeemed · ${cloudRounds.length} rounds`,
       );
       notify('Cloud database synced', 'success');
     } catch {
       notify('Could not sync with cloud right now. Local data is safe.', 'error');
     }
   }, [notify]);
-
-  // Auto-sync once when a verified Google user signs in
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      if (u && u.emailVerified) {
-        handleCloudSyncNow();
-      }
-    });
-    return unsub;
-  }, [handleCloudSyncNow]);
 
   // Sync continuous background hall atmosphere with mixer settings
   useEffect(() => {
@@ -432,18 +419,18 @@ export default function App() {
     return selectedCartelaIds.map((id) => byId.get(id)).filter((c): c is Cartela => !!c);
   }, [deck, selectedCartelaIds]);
 
-  const { liveWinners, nearWinCount } = useMemo(() => {
+  const { liveWinners, nearWinCount, hasAnyWinnerInRound } = useMemo(() => {
     if (calledNumbers.length === 0 || activeCards.length === 0) {
-      return { liveWinners: [] as WinnerCheckResult[], nearWinCount: 0 };
+      return { liveWinners: [] as WinnerCheckResult[], nearWinCount: 0, hasAnyWinnerInRound: false };
     }
-    const winners: WinnerCheckResult[] = [];
+    const winners = findValidWinnersOnLastBall(activeCards, calledNumbers, patternMode);
     let near = 0;
     for (const card of activeCards) {
       const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
-      if (res.isWinner) winners.push(res);
-      else if (res.missingForClosestLine === 1) near++;
+      if (!res.isWinner && !res.isLateClaim && res.missingForClosestLine === 1) near++;
     }
-    return { liveWinners: winners, nearWinCount: near };
+    const anyWon = hasAnyCardWonSoFar(activeCards, calledNumbers, patternMode);
+    return { liveWinners: winners, nearWinCount: near, hasAnyWinnerInRound: anyWon };
   }, [activeCards, calledNumbers, patternMode]);
 
   // Compute hot balls drawn in the last 3 completed rounds
@@ -998,8 +985,17 @@ export default function App() {
     _payoutPerWinner: number,
   ) => {
     if (!activeUser || winners.length === 0) return;
-    const primary = winners[0];
-    const winningCardIds = Array.from(new Set(winners.map((w) => w.cardId))).sort((a, b) => a - b);
+    const lastIndex = calledNumbers.length - 1;
+    // Enforce server-free correctness: only accept cards completing on the exact SAME last ball
+    const sameBallWinners = winners.filter(
+      (w) => w.isWinner && (w.winningBallIndex === undefined || w.winningBallIndex === lastIndex),
+    );
+    if (sameBallWinners.length === 0) {
+      notify('Claim rejected: winning line must complete on the last ball called.', 'error');
+      return;
+    }
+    const primary = sameBallWinners[0];
+    const winningCardIds = Array.from(new Set(sameBallWinners.map((w) => w.cardId))).sort((a, b) => a - b);
     const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
     const split = calculateWinnerPayouts(econ.winnerPayout, winningCardIds.length);
     const nowIso = new Date().toISOString();
@@ -1075,7 +1071,12 @@ export default function App() {
   const handleConfirmCancelRound = (reason: string) => {
     if (!activeUser) return;
     if (!canOperateCaller(activeUser.role)) return;
-    const { refundAmount } = calculateCancelRefund(deductedFee);
+    const hasWinningCard = hasAnyCardWonSoFar(activeCards, calledNumbers, patternMode);
+    const { refundAmount, reason: refundNote } = calculateCancelRefund(
+      deductedFee,
+      calledNumbers.length,
+      hasWinningCard,
+    );
     const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
     const nowIso = new Date().toISOString();
 
@@ -1093,7 +1094,7 @@ export default function App() {
         timestamp: nowIso,
         actor: activeUser.username,
         action: 'round_cancelled',
-        detail: `Cancelled (${reason}) · Refunded ${refundAmount} ETB (${CANCEL_REFUND_RULE})`,
+        detail: `Cancelled (${reason}) · Refunded ${refundAmount} ETB (${refundNote} · ${CANCEL_REFUND_RULE})`,
       },
     ];
 
@@ -1107,7 +1108,7 @@ export default function App() {
       playerCount: selectedCartelaIds.length,
       totalPot: econ.totalPot,
       deductionPercent: roundDeductionPct,
-      houseIncome: 0,
+      houseIncome: refundAmount > 0 ? 0 : deductedFee,
       winnerPayout: 0,
       winningCardId: 0,
       winningCardIds: [],
@@ -1134,7 +1135,9 @@ export default function App() {
     clearRoundRuntimeState();
     setRoundNumber((n) => n + 1);
     notify(
-      `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር house fee`,
+      refundAmount > 0
+        ? `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር house fee`
+        : `Round cancelled & logged · No fee refund (${refundNote})`,
       'warning',
     );
   };
@@ -1552,7 +1555,7 @@ export default function App() {
               setDeck(def);
               saveCustomDeck(null);
               setCustomDeckActive(false);
-              notify('Restored official fixed 200-card deck', 'info');
+              notify(`Restored official fixed ${def.length}-card PDF deck`, 'info');
             }}
             onOpenPrintableDeck={() => setPrintOpen(true)}
             onOpenCartelaEditor={() => {
@@ -1739,6 +1742,7 @@ export default function App() {
         roundNumber={roundNumber}
         deductedFee={deductedFee}
         ballsCalled={calledNumbers.length}
+        hasWinningCard={hasAnyWinnerInRound}
         onClose={() => setCancelRoundOpen(false)}
         onConfirmCancel={handleConfirmCancelRound}
       />

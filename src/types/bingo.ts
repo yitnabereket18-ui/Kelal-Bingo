@@ -105,7 +105,7 @@ export interface RoundRecord {
   payoutPerWinner?: number;
   roundingRemainder?: number;
   roundingRule?: 'floor_remainder_to_house';
-  lateClaimRule?: 'valid_any_called_ball';
+  lateClaimRule?: 'last_ball_only' | 'valid_any_called_ball';
   winningPattern: string;
   patternMode: WinPatternMode;
   ballsCalled: number;
@@ -247,6 +247,7 @@ export interface WinnerCheckResult {
   winningBallIndex?: number;
   winningBallNumber?: number;
   isLateClaim?: boolean;
+  invalidClaimReason?: 'missed_ball' | null;
 }
 
 export interface ActiveGameSnapshot {

@@ -8,6 +8,7 @@ interface CancelRoundModalProps {
   roundNumber: number;
   deductedFee: number;
   ballsCalled: number;
+  hasWinningCard: boolean;
   onClose: () => void;
   onConfirmCancel: (reason: string) => void;
 }
@@ -17,6 +18,7 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
   roundNumber,
   deductedFee,
   ballsCalled,
+  hasWinningCard,
   onClose,
   onConfirmCancel,
 }) => {
@@ -32,7 +34,11 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
 
   if (!open) return null;
 
-  const { refundAmount } = calculateCancelRefund(deductedFee);
+  const { refundAmount, eligible, reason: refundNote } = calculateCancelRefund(
+    deductedFee,
+    ballsCalled,
+    hasWinningCard,
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,13 +74,26 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs space-y-1">
-            <div className="font-bold text-amber-800 dark:text-amber-300">Refund rule (owner policy)</div>
+          <div
+            className={`rounded-xl border p-3.5 text-xs space-y-1 ${
+              eligible
+                ? 'border-amber-500/35 bg-amber-500/10'
+                : 'border-red-500/40 bg-red-500/10'
+            }`}
+          >
+            <div
+              className={`font-bold ${
+                eligible ? 'text-amber-800 dark:text-amber-300' : 'text-red-700 dark:text-red-300'
+              }`}
+            >
+              {eligible ? 'Fee Refund Eligible' : 'No Fee Refund'}
+            </div>
             <p className="text-[var(--fg)]">
-              100% of the deducted house fee (
-              <strong className="font-mono-num">{refundAmount.toLocaleString()} ብር</strong>) will be
-              refunded to the operator balance. {ballsCalled} called ball(s) and this reason will be
-              permanently saved in Reports.
+              House fee refund:{' '}
+              <strong className="font-mono-num">{refundAmount.toLocaleString()} ብር</strong>.{' '}
+              {refundNote} Refund applies only if fewer than 5 balls were called and no card has
+              won. The cancellation ({ballsCalled} ball(s) drawn) and reason will always be saved in
+              Reports.
             </p>
           </div>
 
@@ -110,7 +129,7 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-red-500 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Confirm Cancel &amp; Refund
+              {eligible ? 'Confirm Cancel & Refund' : 'Confirm Cancel (No Refund)'}
             </button>
           </div>
         </form>

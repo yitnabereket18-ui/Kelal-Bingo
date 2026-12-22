@@ -42,13 +42,22 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   const [payoutMode, setPayoutMode] = useState<'single' | 'split'>('split');
   const [selectedWinIds, setSelectedWinIds] = useState<number[]>([]);
 
-  // All unique winning cards known for this round (live auto-detected + currently verified card)
+  const lastBallIndex = calledNumbers.length - 1;
+  const lastBallNumber = calledNumbers.length > 0 ? calledNumbers[lastBallIndex] : null;
+
+  // All unique VALID winning cards completing on the exact SAME last ball called
   const availableWinners = useMemo(() => {
     const map = new Map<number, WinnerCheckResult>();
-    for (const w of liveWinners) map.set(w.cardId, w);
-    if (result?.isWinner) map.set(result.cardId, result);
+    for (const w of liveWinners) {
+      if (w.isWinner && w.winningBallIndex === lastBallIndex) {
+        map.set(w.cardId, w);
+      }
+    }
+    if (result?.isWinner && result.winningBallIndex === lastBallIndex) {
+      map.set(result.cardId, result);
+    }
     return Array.from(map.values()).sort((a, b) => a.cardId - b.cardId);
-  }, [liveWinners, result]);
+  }, [liveWinners, result, lastBallIndex]);
 
   React.useEffect(() => {
     if (open) {
@@ -227,7 +236,8 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                 {remainder > 0 ? ` (+${remainder} ብር rounding remainder to house)` : ''}
               </div>
               <p className="text-[11px] text-[var(--fg-muted)]">
-                Owner rule: all valid tied winners split the prize pot evenly; late claims on already-called balls remain valid.
+                Rule: only cards completing on the exact same last ball called split the prize pot evenly.
+                Any claim missing the last ball is invalid.
               </p>
             </div>
           )}
@@ -289,16 +299,24 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                   )}
                   <div>
                     <div className={`text-lg font-extrabold ${result.isWinner ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
-                      {result.isWinner ? `WINNER · Cartela #${result.cardId}` : `Not a Winner · #${result.cardId}`}
+                      {result.isWinner
+                        ? `WINNER · Cartela #${result.cardId}`
+                        : result.invalidClaimReason === 'missed_ball'
+                          ? `Invalid Late Claim · #${result.cardId}`
+                          : `Not a Winner · #${result.cardId}`}
                     </div>
                     <div className="text-xs text-[var(--fg-muted)]">
                       {result.isWinner
-                        ? `${result.patternName} — ይህ ካርቴላ አሸንፏል${
-                            result.isLateClaim && result.winningBallNumber
-                              ? ` · Late claim (completed on ball ${result.winningBallNumber}, valid)`
-                              : ''
-                          }`
-                        : `This cartela has not won yet (${result.missingForClosestLine} away from line) — ይህ ካርቴላ አላሸነፈም`}
+                        ? `${result.patternName}${
+                            lastBallNumber !== null ? ` (completed on last ball ${lastBallNumber})` : ''
+                          } — ይህ ካርቴላ አሸንፏል`
+                        : result.invalidClaimReason === 'missed_ball'
+                          ? `Invalid claim: ${result.patternName || 'line'} completed earlier on ball ${
+                              result.winningBallNumber ?? '?'
+                            } and does not include the last ball called (${
+                              lastBallNumber ?? '?'
+                            }).`
+                          : `This cartela has not won yet (${result.missingForClosestLine} away from line) — ይህ ካርቴላ አላሸነፈም`}
                     </div>
                   </div>
                 </div>

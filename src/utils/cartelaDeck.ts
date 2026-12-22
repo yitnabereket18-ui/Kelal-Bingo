@@ -4,11 +4,15 @@ import { Cartela, DeckValidationIssue, DeckValidationReport, WinPatternMode, Win
 
 export const OFFICIAL_DECK_FORMAT = officialDeckData.format;
 export const OFFICIAL_DECK_VERSION = officialDeckData.version;
+export const OFFICIAL_DECK_SOURCE = officialDeckData.source;
+export const OFFICIAL_DECK_MISSING_IDS: readonly number[] = officialDeckData.missingCardIds;
 
 const FROZEN_OFFICIAL_DECK: readonly Cartela[] = (officialDeckData.cards as Cartela[]).map((card) => ({
   id: card.id,
   grid: card.grid.map((row) => [...row]),
 }));
+
+export const OFFICIAL_DECK_COUNT = FROZEN_OFFICIAL_DECK.length;
 
 function cloneCard(card: Cartela): Cartela {
   return {
@@ -17,7 +21,7 @@ function cloneCard(card: Cartela): Cartela {
   };
 }
 
-/** Return cloned cards from the single fixed official 200-card Bingo deck */
+/** Return cloned cards from the single fixed official Bingo deck extracted from the printed PDF (cards 1–149) */
 export function getDefaultDeck(total = 200): Cartela[] {
   const safeTotal = Math.max(1, Math.min(FROZEN_OFFICIAL_DECK.length, total));
   return FROZEN_OFFICIAL_DECK.slice(0, safeTotal).map(cloneCard);

@@ -2,8 +2,8 @@ import { Cartela, GamePhase, UserRole, WinPatternMode, WinnerCheckResult } from 
 import { checkCartelaWinner } from './cartelaDeck';
 
 export const ROUNDING_RULE = 'floor_remainder_to_house' as const;
-export const LATE_CLAIM_RULE = 'valid_any_called_ball' as const;
-export const CANCEL_REFUND_RULE = 'full_house_fee_refund' as const;
+export const LATE_CLAIM_RULE = 'last_ball_only' as const;
+export const CANCEL_REFUND_RULE = 'refund_if_under_5_balls_and_no_winner' as const;
 
 /**
  * Unbiased cryptographic integer in [0, maxExclusive) using crypto.getRandomValues
@@ -162,18 +162,57 @@ export function calculateWinnerPayouts(
   };
 }
 
-/** Owner-confirmed cancellation refund rule: refund 100% of the deducted house fee */
-export function calculateCancelRefund(deductedFee: number): {
+/**
+ * Cancellation refund rule:
+ * Refund 100% of the deducted house fee ONLY if fewer than 5 balls were called
+ * AND no active card has already completed a winning pattern.
+ */
+export function calculateCancelRefund(
+  deductedFee: number,
+  ballsCalled: number,
+  hasWinningCard: boolean,
+): {
   refundAmount: number;
+  eligible: boolean;
+  reason: string;
   rule: typeof CANCEL_REFUND_RULE;
 } {
+  const safeFee = Math.max(0, Math.round(deductedFee));
+  const safeBalls = Math.max(0, Math.floor(ballsCalled));
+  const eligible = safeBalls < 5 && !hasWinningCard;
+  const reason = hasWinningCard
+    ? 'No refund: a card has already won this round.'
+    : safeBalls >= 5
+      ? `No refund: ${safeBalls} balls called (must be fewer than 5 balls).`
+      : 'Eligible: fewer than 5 balls called and no card has won.';
   return {
-    refundAmount: Math.max(0, Math.round(deductedFee)),
+    refundAmount: eligible ? safeFee : 0,
+    eligible,
+    reason,
     rule: CANCEL_REFUND_RULE,
   };
 }
 
-/** Check a cartela and record the earliest winning ball index/number (for late-claim transparency) */
+/**
+ * Returns true if any cell of the winning pattern contains targetBall.
+ * Used to guarantee a valid winning claim includes the last ball called.
+ */
+export function winningCellsContainBall(
+  card: Cartela,
+  winningCells: Array<[number, number]>,
+  targetBall: number,
+): boolean {
+  return winningCells.some(([r, c]) => !(r === 2 && c === 2) && card.grid[r][c] === targetBall);
+}
+
+/**
+ * Strict last-ball winning check:
+ * - A card is a VALID winner ONLY if it completes for the first time on the LAST ball called
+ *   AND its winning line/pattern includes that last ball.
+ * - If the card already completed on an earlier ball, the claim is INVALID
+ *   (isWinner: false, isLateClaim: true, invalidClaimReason: 'missed_ball').
+ * - Therefore, only cards completing on the exact SAME last ball can tie and split the pot.
+ */
 export function checkCartelaWinnerWithClaimInfo(
   card: Cartela,
   calledNumbers: number[],
@@ -181,28 +220,88 @@ export function checkCartelaWinnerWithClaimInfo(
 ): WinnerCheckResult {
   const calledSet = new Set(calledNumbers);
   const res = checkCartelaWinner(card, calledSet, patternMode);
-  if (!res.isWinner || calledNumbers.length === 0) return res;
+  if (!res.isWinner || calledNumbers.length === 0) {
+    return {
+      ...res,
+      isLateClaim: false,
+      invalidClaimReason: null,
+    };
+  }
 
-  // Walk backwards or binary search / scan from start to find first ball completing a win
+  const lastIndex = calledNumbers.length - 1;
+  const lastBall = calledNumbers[lastIndex];
+
+  // Scan chronologically to find the earliest ball that completed a winning pattern on this card
   const progressive = new Set<number>();
+  let earliestWinIndex = lastIndex;
+  let earliestWinBall = lastBall;
+  let earliestWinRes = res;
+
   for (let i = 0; i < calledNumbers.length; i++) {
     progressive.add(calledNumbers[i]);
     if (i < 3) continue; // Minimum 4 balls needed (e.g. 4 corners or line using FREE)
-    if (checkCartelaWinner(card, progressive, patternMode).isWinner) {
-      return {
-        ...res,
-        winningBallIndex: i,
-        winningBallNumber: calledNumbers[i],
-        isLateClaim: i < calledNumbers.length - 1,
-      };
+    const stepRes = checkCartelaWinner(card, progressive, patternMode);
+    if (stepRes.isWinner) {
+      earliestWinIndex = i;
+      earliestWinBall = calledNumbers[i];
+      earliestWinRes = stepRes;
+      break;
     }
   }
+
+  // If the card already completed before the last ball, OR the winning line does not include lastBall -> invalid claim
+  const completedEarlier = earliestWinIndex < lastIndex;
+  const includesLastBall = winningCellsContainBall(card, earliestWinRes.winningCells, lastBall);
+  if (completedEarlier || !includesLastBall) {
+    return {
+      ...earliestWinRes,
+      isWinner: false,
+      matchedCount: res.matchedCount,
+      winningBallIndex: earliestWinIndex,
+      winningBallNumber: earliestWinBall,
+      isLateClaim: true,
+      invalidClaimReason: 'missed_ball',
+    };
+  }
+
   return {
-    ...res,
-    winningBallIndex: calledNumbers.length - 1,
-    winningBallNumber: calledNumbers[calledNumbers.length - 1],
+    ...earliestWinRes,
+    isWinner: true,
+    matchedCount: res.matchedCount,
+    winningBallIndex: lastIndex,
+    winningBallNumber: lastBall,
     isLateClaim: false,
+    invalidClaimReason: null,
   };
+}
+
+/** Return only valid winners that completed on the exact same last ball called */
+export function findValidWinnersOnLastBall(
+  cards: Cartela[],
+  calledNumbers: number[],
+  patternMode: WinPatternMode,
+): WinnerCheckResult[] {
+  if (calledNumbers.length === 0 || cards.length === 0) return [];
+  const lastIndex = calledNumbers.length - 1;
+  const winners: WinnerCheckResult[] = [];
+  for (const card of cards) {
+    const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
+    if (res.isWinner && res.winningBallIndex === lastIndex) {
+      winners.push(res);
+    }
+  }
+  return winners;
+}
+
+/** Returns true if any active card has already completed a winning pattern on any called ball */
+export function hasAnyCardWonSoFar(
+  cards: Cartela[],
+  calledNumbers: number[],
+  patternMode: WinPatternMode,
+): boolean {
+  if (calledNumbers.length === 0 || cards.length === 0) return false;
+  const calledSet = new Set(calledNumbers);
+  return cards.some((card) => checkCartelaWinner(card, calledSet, patternMode).isWinner);
 }
 
 /** Validate a non-empty cancellation reason */

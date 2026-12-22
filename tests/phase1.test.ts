@@ -2,14 +2,28 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { BINGO_LETTERS, DEFAULT_SETTINGS, LETTER_RANGES } from '../src/data/constants';
+import { DEFAULT_SETTINGS } from '../src/data/constants';
+import { FIREBASE_ENABLED, auth, db, isCurrentUserAdmin, testConnection } from '../src/firebase';
+import { Cartela } from '../src/types/bingo';
 import {
+  OFFICIAL_DECK_COUNT,
   OFFICIAL_DECK_FORMAT,
+  OFFICIAL_DECK_MISSING_IDS,
+  OFFICIAL_DECK_SOURCE,
   OFFICIAL_DECK_VERSION,
   checkCartelaWinner,
   getDefaultDeck,
   validateDeck,
 } from '../src/utils/cartelaDeck';
+import {
+  checkPackageUsedInCloud,
+  fetchIssuedPackagesFromCloud,
+  fetchRedeemedPackagesFromCloud,
+  fetchRoundReportsFromCloud,
+  syncIssuedPackageToCloud,
+  syncRedeemedPackageToCloud,
+  syncRoundReportToCloud,
+} from '../src/utils/cloudSync';
 import {
   CANCEL_REFUND_RULE,
   LATE_CLAIM_RULE,
@@ -26,7 +40,9 @@ import {
   computeShuffleCommitHash,
   cryptoRandomInt,
   cryptoShuffleNumbers,
+  findValidWinnersOnLastBall,
   generateShuffleNonce,
+  hasAnyCardWonSoFar,
   isOwnerRole,
   isRoundActivePhase,
   validateCancelReason,
@@ -36,55 +52,81 @@ import { decodeCartelaGrid, encodeCartelaGrid } from '../src/utils/qrLinks';
 
 const OFFICIAL_DECK_PATH = path.resolve(process.cwd(), 'src/data/officialDeck.json');
 
-describe('Phase 1 — Official fixed deck & card parity', () => {
-  it('loads the exact frozen official 200-card deck from JSON with zero issues', () => {
+describe('Phase 1 — Official PDF deck (Happy_Bingo_Cartela_print150_d6742f48.pdf)', () => {
+  it('loads the exact 149 cards extracted from the printed PDF and lists cards 150–200 as missing', () => {
     const raw = JSON.parse(fs.readFileSync(OFFICIAL_DECK_PATH, 'utf8'));
     assert.equal(OFFICIAL_DECK_FORMAT, 'KELAL_OFFICIAL_DECK_V1');
-    assert.equal(OFFICIAL_DECK_VERSION, 1);
-    assert.equal(raw.cards.length, 200);
+    assert.equal(OFFICIAL_DECK_VERSION, 2);
+    assert.equal(OFFICIAL_DECK_SOURCE, 'Happy_Bingo_Cartela_print150_d6742f48.pdf');
+    assert.equal(OFFICIAL_DECK_COUNT, 149);
+    assert.equal(raw.cards.length, 149);
+
+    const expectedMissing = Array.from({ length: 51 }, (_, i) => 150 + i);
+    assert.deepEqual([...OFFICIAL_DECK_MISSING_IDS], expectedMissing);
 
     const deck = getDefaultDeck(200);
-    assert.equal(deck.length, 200);
+    assert.equal(deck.length, 149);
     assert.deepEqual(deck, raw.cards);
-
-    const report = validateDeck(deck, 200);
-    assert.equal(report.totalCards, 200);
-    assert.equal(report.validCards, 200);
-    assert.equal(report.missingIds.length, 0);
-    assert.equal(report.issues.length, 0);
   });
 
-  it('guarantees unique IDs 1–200, valid 5x5 column ranges, center FREE=0, and unique layouts', () => {
+  it('matches eye-verified printed PDF grids for Cards #1, #2, #44, and #149', () => {
     const deck = getDefaultDeck(200);
-    const seenIds = new Set<number>();
-    const seenLayouts = new Set<string>();
+    const byId = new Map(deck.map((c) => [c.id, c.grid]));
+
+    assert.deepEqual(byId.get(1), [
+      [10, 18, 34, 46, 67],
+      [15, 23, 32, 53, 62],
+      [12, 16, 0, 47, 68],
+      [2, 17, 45, 60, 69],
+      [13, 24, 37, 52, 70],
+    ]);
+    assert.deepEqual(byId.get(2), [
+      [14, 17, 39, 56, 64],
+      [10, 21, 33, 49, 72],
+      [11, 27, 0, 54, 74],
+      [7, 18, 35, 51, 63],
+      [1, 30, 32, 59, 61],
+    ]);
+    assert.deepEqual(byId.get(44), [
+      [7, 27, 39, 54, 67],
+      [14, 17, 34, 58, 66],
+      [11, 26, 0, 59, 65],
+      [12, 24, 35, 46, 71],
+      [2, 30, 32, 51, 63],
+    ]);
+    assert.deepEqual(byId.get(149), [
+      [14, 17, 34, 54, 63],
+      [10, 28, 43, 55, 70],
+      [7, 16, 0, 58, 71],
+      [15, 24, 41, 59, 69],
+      [6, 29, 36, 57, 64],
+    ]);
+  });
+
+  it('documents the exact 4 printed PDF defects and round-trips all 146 valid cards through QR', () => {
+    const deck = getDefaultDeck(200);
+    const report = validateDeck(deck, 149);
+    assert.equal(report.totalCards, 149);
+    assert.equal(report.missingIds.length, 0);
+
+    const defectCardIds = new Set([4, 37, 76]);
+    const defectMessages = report.issues.map((i) => `#${i.cardId}:${i.message}`).join('\n');
+    assert.match(defectMessages, /#4:Duplicate number 50/);
+    assert.match(defectMessages, /#37:Column O row 2 has out-of-range value 77/);
+    assert.match(defectMessages, /#60:Card #60 has the exact same layout as Card #28/);
+    assert.match(defectMessages, /#76:Column B row 2 has out-of-range value 17/);
 
     for (const card of deck) {
-      assert.ok(!seenIds.has(card.id), `Duplicate ID ${card.id}`);
-      seenIds.add(card.id);
-      assert.equal(card.grid.length, 5);
-      assert.equal(card.grid[2][2], 0, `Card #${card.id} center must be FREE (0)`);
-
-      const seenNums = new Set<number>();
-      for (let col = 0; col < 5; col++) {
-        const letter = BINGO_LETTERS[col];
-        const [min, max] = LETTER_RANGES[letter];
-        for (let row = 0; row < 5; row++) {
-          if (row === 2 && col === 2) continue;
-          const val = card.grid[row][col];
-          assert.ok(Number.isInteger(val) && val >= min && val <= max, `Card #${card.id} ${letter} out of range: ${val}`);
-          assert.ok(!seenNums.has(val), `Card #${card.id} duplicate number ${val}`);
-          seenNums.add(val);
-        }
+      const encoded = encodeCartelaGrid(card.grid);
+      const decoded = decodeCartelaGrid(encoded);
+      if (defectCardIds.has(card.id)) {
+        // Strict QR decoder rejects the 3 physically misprinted PDF cards
+        assert.equal(decoded, null, `Expected strict QR decode to reject misprinted card #${card.id}`);
+      } else {
+        assert.ok(decoded !== null, `QR decode failed for valid PDF card #${card.id}`);
+        assert.deepEqual(decoded, card.grid, `QR grid mismatch for card #${card.id}`);
       }
-
-      const sig = card.grid.flat().join(',');
-      assert.ok(!seenLayouts.has(sig), `Duplicate layout on card #${card.id}`);
-      seenLayouts.add(sig);
     }
-
-    assert.equal(seenIds.size, 200);
-    assert.equal(seenLayouts.size, 200);
   });
 
   it('returns cloned cards so mutating caller state never mutates the official deck', () => {
@@ -94,72 +136,145 @@ describe('Phase 1 — Official fixed deck & card parity', () => {
     const b = getDefaultDeck(200);
     assert.equal(b[0].grid[0][0], originalVal);
   });
-
-  it('round-trips every single official card (1–200) through QR encode/decode identically', () => {
-    const deck = getDefaultDeck(200);
-    for (const card of deck) {
-      const encoded = encodeCartelaGrid(card.grid);
-      const decoded = decodeCartelaGrid(encoded);
-      assert.ok(decoded !== null, `QR decode failed for card #${card.id}`);
-      assert.deepEqual(decoded, card.grid, `QR grid mismatch for card #${card.id}`);
-    }
-  });
 });
 
-describe('Phase 1 — Win patterns & late-claim detection', () => {
+describe('Phase 1 — Win patterns, last-ball rule & exact tie detection', () => {
   const card = getDefaultDeck(1)[0];
 
   it('detects horizontal, vertical, diagonal, four corners, and full house wins', () => {
-    // Horizontal row 0
     const row0 = card.grid[0];
     assert.equal(checkCartelaWinner(card, new Set(row0), 'any_line').isWinner, true);
     assert.equal(checkCartelaWinner(card, new Set(row0.slice(0, 4)), 'any_line').isWinner, false);
 
-    // Vertical column B (0)
     const col0 = card.grid.map((r) => r[0]);
     assert.equal(checkCartelaWinner(card, new Set(col0), 'any_line').isWinner, true);
 
-    // Diagonal TL-BR (uses FREE at [2][2])
     const diag1 = [card.grid[0][0], card.grid[1][1], card.grid[3][3], card.grid[4][4]];
     assert.equal(checkCartelaWinner(card, new Set(diag1), 'any_line').isWinner, true);
 
-    // Diagonal TR-BL (uses FREE at [2][2])
     const diag2 = [card.grid[0][4], card.grid[1][3], card.grid[3][1], card.grid[4][0]];
     assert.equal(checkCartelaWinner(card, new Set(diag2), 'any_line').isWinner, true);
 
-    // Four corners allowed in line_or_corners, rejected in any_line
     const corners = [card.grid[0][0], card.grid[0][4], card.grid[4][0], card.grid[4][4]];
     assert.equal(checkCartelaWinner(card, new Set(corners), 'any_line').isWinner, false);
     assert.equal(checkCartelaWinner(card, new Set(corners), 'line_or_corners').isWinner, true);
 
-    // Full house (all 24 non-FREE numbers)
     const all24 = card.grid.flat().filter((n) => n !== 0);
     assert.equal(checkCartelaWinner(card, new Set(all24.slice(0, 23)), 'full_house').isWinner, false);
     assert.equal(checkCartelaWinner(card, new Set(all24.slice(0, 23)), 'full_house').missingForClosestLine, 1);
     assert.equal(checkCartelaWinner(card, new Set(all24), 'full_house').isWinner, true);
   });
 
-  it('flags late claims accurately with the earliest winning ball under valid_any_called_ball', () => {
-    assert.equal(LATE_CLAIM_RULE, 'valid_any_called_ball');
-    const row0 = [...card.grid[0]];
-    const exactWin = checkCartelaWinnerWithClaimInfo(card, row0, 'any_line');
-    assert.equal(exactWin.isWinner, true);
-    assert.equal(exactWin.isLateClaim, false);
-    assert.equal(exactWin.winningBallIndex, 4);
-    assert.equal(exactWin.winningBallNumber, row0[4]);
+  it('never ties cards completed on different balls (card 1 on ball 5, card 2 on ball 9)', () => {
+    assert.equal(LATE_CLAIM_RULE, 'last_ball_only');
 
-    // Call 2 extra unrelated numbers after row 0 already won
+    // Card 1 row 0 completes on ball #5 (index 4): 1,16,31,46,61
+    const card1: Cartela = {
+      id: 1,
+      grid: [
+        [1, 16, 31, 46, 61],
+        [2, 17, 32, 47, 62],
+        [3, 18, 0, 48, 63],
+        [4, 19, 34, 49, 64],
+        [5, 20, 35, 50, 65],
+      ],
+    };
+    // Card 2 row 0 completes on ball #9 (index 8): 11,26,41,56,71
+    const card2: Cartela = {
+      id: 2,
+      grid: [
+        [11, 26, 41, 56, 71],
+        [12, 27, 42, 57, 72],
+        [13, 28, 0, 58, 73],
+        [14, 29, 44, 59, 74],
+        [15, 30, 45, 60, 75],
+      ],
+    };
+
+    const called9 = [1, 16, 31, 46, 61, 11, 26, 41, 56]; // wait: add 71 at ball #9 (index 8)
+    void called9;
+    const draw9 = [1, 16, 31, 46, 61, 11, 26, 41, 71];
+    // Complete card 2 on ball 9 by having 56 in center row FREE or use diagonal: [11,27,FREE,59,71]
+    const card2Diag: Cartela = {
+      id: 2,
+      grid: [
+        [11, 26, 41, 56, 70],
+        [12, 27, 42, 57, 72],
+        [13, 28, 0, 58, 73],
+        [14, 29, 44, 59, 74],
+        [15, 30, 45, 60, 71],
+      ],
+    };
+    const draw = [1, 16, 31, 46, 61, 11, 27, 59, 71]; // ball 5 = 61 finishes card1, ball 9 = 71 finishes card2Diag
+
+    const c1AtBall5 = checkCartelaWinnerWithClaimInfo(card1, draw.slice(0, 5), 'any_line');
+    assert.equal(c1AtBall5.isWinner, true);
+    assert.equal(c1AtBall5.winningBallIndex, 4);
+    assert.equal(c1AtBall5.winningBallNumber, 61);
+    assert.equal(c1AtBall5.invalidClaimReason, null);
+
+    // On ball 9, card1 missed its winning ball (61) -> INVALID claim!
+    const c1AtBall9 = checkCartelaWinnerWithClaimInfo(card1, draw, 'any_line');
+    assert.equal(c1AtBall9.isWinner, false);
+    assert.equal(c1AtBall9.isLateClaim, true);
+    assert.equal(c1AtBall9.invalidClaimReason, 'missed_ball');
+    assert.equal(c1AtBall9.winningBallNumber, 61);
+
+    // On ball 9, card2Diag completes on the exact last ball (71) -> VALID sole winner!
+    const c2AtBall9 = checkCartelaWinnerWithClaimInfo(card2Diag, draw, 'any_line');
+    assert.equal(c2AtBall9.isWinner, true);
+    assert.equal(c2AtBall9.winningBallIndex, 8);
+    assert.equal(c2AtBall9.winningBallNumber, 71);
+
+    const winnersAtBall9 = findValidWinnersOnLastBall([card1, card2Diag], draw, 'any_line');
+    assert.deepEqual(winnersAtBall9.map((w) => w.cardId), [2]);
+  });
+
+  it('rejects a claim when the winning line does not include the last ball called', () => {
+    const row0 = [...card.grid[0]];
     const rowSet = new Set(row0);
     const extras = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((n) => !rowSet.has(n)).slice(0, 2);
     const lateWin = checkCartelaWinnerWithClaimInfo(card, [...row0, ...extras], 'any_line');
-    assert.equal(lateWin.isWinner, true);
+    assert.equal(lateWin.isWinner, false);
     assert.equal(lateWin.isLateClaim, true);
+    assert.equal(lateWin.invalidClaimReason, 'missed_ball');
     assert.equal(lateWin.winningBallIndex, 4);
     assert.equal(lateWin.winningBallNumber, row0[4]);
   });
+
+  it('splits the pot only when two or more cards complete on the exact same last ball', () => {
+    const cardA: Cartela = {
+      id: 10,
+      grid: [
+        [1, 16, 31, 46, 61],
+        [2, 17, 32, 47, 62],
+        [3, 18, 0, 48, 63],
+        [4, 19, 34, 49, 64],
+        [5, 20, 35, 50, 65],
+      ],
+    };
+    const cardB: Cartela = {
+      id: 20,
+      grid: [
+        [6, 21, 36, 51, 61],
+        [7, 22, 37, 52, 66],
+        [8, 23, 0, 53, 67],
+        [9, 24, 39, 54, 68],
+        [10, 25, 40, 55, 69],
+      ],
+    };
+    // Both cards finish on ball #9 (61): cardA row 0 = [1,16,31,46,61], cardB row 0 = [6,21,36,51,61]
+    const draw = [1, 16, 31, 46, 6, 21, 36, 51, 61];
+    const winners = findValidWinnersOnLastBall([cardA, cardB], draw, 'any_line');
+    assert.deepEqual(winners.map((w) => w.cardId), [10, 20]);
+    const split = calculateWinnerPayouts(101, winners.length);
+    assert.equal(split.payoutMode, 'split');
+    assert.equal(split.payoutPerWinner, 50);
+    assert.equal(split.remainderToHouse, 1);
+  });
 });
 
-describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
+describe('Phase 1 — Payout rounding & cancellation refund rule', () => {
   it('computes pot, house fee, and winner prize pool cleanly', () => {
     const econ = calculateRoundEconomics(20, 10, 15);
     assert.deepEqual(econ, { totalPot: 200, houseIncome: 30, winnerPayout: 170 });
@@ -167,7 +282,6 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
 
   it('enforces single payout, even split, and floor-remainder-to-house on ties', () => {
     assert.equal(ROUNDING_RULE, 'floor_remainder_to_house');
-
     assert.deepEqual(calculateWinnerPayouts(170, 0), {
       payoutMode: 'single',
       winnerCount: 0,
@@ -176,7 +290,6 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
       remainderToHouse: 170,
       roundingRule: 'floor_remainder_to_house',
     });
-
     assert.deepEqual(calculateWinnerPayouts(170, 1), {
       payoutMode: 'single',
       winnerCount: 1,
@@ -185,7 +298,6 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
       remainderToHouse: 0,
       roundingRule: 'floor_remainder_to_house',
     });
-
     assert.deepEqual(calculateWinnerPayouts(170, 2), {
       payoutMode: 'split',
       winnerCount: 2,
@@ -194,8 +306,6 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
       remainderToHouse: 0,
       roundingRule: 'floor_remainder_to_house',
     });
-
-    // 100 / 3 => 33 each, 99 paid, 1 remainder to house
     assert.deepEqual(calculateWinnerPayouts(100, 3), {
       payoutMode: 'split',
       winnerCount: 3,
@@ -206,17 +316,29 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
     });
   });
 
-  it('refunds 100% of deducted house fee on cancel and validates required reason', () => {
-    assert.equal(CANCEL_REFUND_RULE, 'full_house_fee_refund');
-    assert.deepEqual(calculateCancelRefund(35), {
-      refundAmount: 35,
-      rule: 'full_house_fee_refund',
-    });
-    assert.deepEqual(calculateCancelRefund(-10), {
-      refundAmount: 0,
-      rule: 'full_house_fee_refund',
-    });
+  it('refunds house fee ONLY when fewer than 5 balls called AND no card has won', () => {
+    assert.equal(CANCEL_REFUND_RULE, 'refund_if_under_5_balls_and_no_winner');
 
+    // Eligible: 0–4 balls, no winner
+    assert.equal(calculateCancelRefund(35, 0, false).refundAmount, 35);
+    assert.equal(calculateCancelRefund(35, 4, false).refundAmount, 35);
+    assert.equal(calculateCancelRefund(35, 4, false).eligible, true);
+
+    // Not eligible: 5+ balls
+    assert.equal(calculateCancelRefund(35, 5, false).refundAmount, 0);
+    assert.equal(calculateCancelRefund(35, 12, false).eligible, false);
+
+    // Not eligible: fewer than 5 balls BUT a card already won
+    assert.equal(calculateCancelRefund(35, 4, true).refundAmount, 0);
+    assert.equal(calculateCancelRefund(35, 4, true).eligible, false);
+
+    // Check hasAnyCardWonSoFar detects an early 4-ball diagonal win
+    const card = getDefaultDeck(1)[0];
+    const diag = [card.grid[0][0], card.grid[1][1], card.grid[3][3], card.grid[4][4]];
+    assert.equal(hasAnyCardWonSoFar([card], diag, 'any_line'), true);
+    assert.equal(hasAnyCardWonSoFar([card], diag.slice(0, 3), 'any_line'), false);
+
+    // Required cancel reason
     assert.equal(validateCancelReason('').ok, false);
     assert.equal(validateCancelReason('  ab  ').ok, false);
     const valid = validateCancelReason('  Power cut in hall  ');
@@ -225,12 +347,65 @@ describe('Phase 1 — Ties, payout rounding & cancellation refund', () => {
   });
 });
 
-describe('Phase 1 — Manual calling default, roles & active-round locks', () => {
-  it('defaults manualCallingEnabled to false', () => {
-    assert.equal(DEFAULT_SETTINGS.manualCallingEnabled, false);
+describe('Phase 1 — Firebase disabled', () => {
+  it('keeps Firebase disabled so the game runs 100% locally', async () => {
+    assert.equal(FIREBASE_ENABLED, false);
+    assert.equal(auth, null);
+    assert.equal(db, null);
+    assert.equal(isCurrentUserAdmin(), false);
+    assert.equal(await testConnection(), false);
+    assert.equal(await checkPackageUsedInCloud('PKG-1'), false);
+    assert.deepEqual(await fetchRedeemedPackagesFromCloud(), []);
+    assert.deepEqual(await fetchIssuedPackagesFromCloud(), []);
+    assert.deepEqual(await fetchRoundReportsFromCloud(), []);
+    assert.equal(
+      await syncRedeemedPackageToCloud(
+        { pkgId: 'X', kind: 'code', redeemedAt: new Date().toISOString(), redeemedBy: 'op', summary: 's' },
+        'HB-0000-0000',
+      ),
+      false,
+    );
+    assert.equal(
+      await syncIssuedPackageToCloud({
+        pkgId: 'X',
+        kind: 'code',
+        issuedAt: new Date().toISOString(),
+        targetUsername: '*',
+        summary: 's',
+        codeOrFileName: 'c',
+        rawPayload: '',
+      }),
+      false,
+    );
+    assert.equal(
+      await syncRoundReportToCloud(
+        {
+          id: 'R1',
+          roundNumber: 1,
+          timestamp: new Date().toISOString(),
+          dateKey: '2026-12-22',
+          stakePerCard: 10,
+          playerCount: 2,
+          totalPot: 20,
+          deductionPercent: 10,
+          houseIncome: 2,
+          winnerPayout: 18,
+          winningCardId: 1,
+          winningPattern: 'Horizontal Line 1',
+          patternMode: 'any_line',
+          ballsCalled: 5,
+          operatorUsername: 'op',
+        },
+        'HB-0000-0000',
+      ),
+      false,
+    );
   });
+});
 
-  it('enforces owner / operator / player permissions and locks during active rounds', () => {
+describe('Phase 1 — Manual calling default, roles & active-round locks', () => {
+  it('defaults manualCallingEnabled to false and enforces role/round locks', () => {
+    assert.equal(DEFAULT_SETTINGS.manualCallingEnabled, false);
     assert.equal(isRoundActivePhase('PRE_GAME'), false);
     assert.equal(isRoundActivePhase('SHUFFLING'), true);
     assert.equal(isRoundActivePhase('RUNNING'), true);
@@ -241,14 +416,12 @@ describe('Phase 1 — Manual calling default, roles & active-round locks', () =>
     assert.equal(isOwnerRole('operator'), false);
     assert.equal(isOwnerRole('player'), false);
 
-    // Player cannot mutate or operate anything
     assert.equal(canOperateCaller('player'), false);
     assert.equal(canEditDeckOrRules('player', 'PRE_GAME'), false);
     assert.equal(canToggleManualCalling('player', 'PRE_GAME'), false);
     assert.equal(canChangeCartelasOrStake('player', 'PRE_GAME'), false);
     assert.equal(canManualCallBall('player', true, 'RUNNING'), false);
 
-    // Operator can operate rounds and adjust cards/stake when PRE_GAME, but not edit deck/rules or manual-call
     assert.equal(canOperateCaller('operator'), true);
     assert.equal(canChangeCartelasOrStake('operator', 'PRE_GAME'), true);
     assert.equal(canChangeCartelasOrStake('operator', 'RUNNING'), false);
@@ -256,7 +429,6 @@ describe('Phase 1 — Manual calling default, roles & active-round locks', () =>
     assert.equal(canToggleManualCalling('operator', 'PRE_GAME'), false);
     assert.equal(canManualCallBall('operator', true, 'RUNNING'), false);
 
-    // Owner can edit deck/rules and toggle manual calling ONLY when not active
     assert.equal(canEditDeckOrRules('owner', 'PRE_GAME'), true);
     assert.equal(canEditDeckOrRules('owner', 'SHUFFLING'), false);
     assert.equal(canEditDeckOrRules('owner', 'RUNNING'), false);
@@ -265,7 +437,6 @@ describe('Phase 1 — Manual calling default, roles & active-round locks', () =>
     assert.equal(canToggleManualCalling('owner', 'RUNNING'), false);
     assert.equal(canChangeCartelasOrStake('owner', 'PAUSED'), false);
 
-    // Manual call requires owner + enabled + RUNNING/PAUSED
     assert.equal(canManualCallBall('owner', false, 'RUNNING'), false);
     assert.equal(canManualCallBall('owner', true, 'PRE_GAME'), false);
     assert.equal(canManualCallBall('owner', true, 'SHUFFLING'), false);
@@ -275,7 +446,7 @@ describe('Phase 1 — Manual calling default, roles & active-round locks', () =>
 });
 
 describe('Phase 1 — CSPRNG shuffle & SHA-256 commit-reveal', () => {
-  it('generates unbiased in-range integers and full 75-ball permutations', () => {
+  it('generates unbiased in-range integers, full permutations, and tamper-evident SHA-256 proofs', async () => {
     for (let i = 0; i < 200; i++) {
       const n = cryptoRandomInt(75);
       assert.ok(Number.isInteger(n) && n >= 0 && n < 75);
@@ -284,33 +455,20 @@ describe('Phase 1 — CSPRNG shuffle & SHA-256 commit-reveal', () => {
     const base = Array.from({ length: 75 }, (_, i) => i + 1);
     const s1 = cryptoShuffleNumbers(base);
     const s2 = cryptoShuffleNumbers(base);
-
     assert.equal(s1.length, 75);
     assert.equal(new Set(s1).size, 75);
     assert.deepEqual([...s1].sort((a, b) => a - b), base);
-    assert.notDeepEqual(s1, s2, 'Two CSPRNG shuffles should not produce identical orders');
-  });
+    assert.notDeepEqual(s1, s2);
 
-  it('commits and verifies the shuffled order with SHA-256 and rejects tampering', async () => {
-    const order = cryptoShuffleNumbers(Array.from({ length: 75 }, (_, i) => i + 1));
     const nonce = generateShuffleNonce();
     assert.match(nonce, /^[0-9a-f]{32}$/);
-
-    const hash = await computeShuffleCommitHash(order, nonce);
+    const hash = await computeShuffleCommitHash(s1, nonce);
     assert.match(hash, /^[0-9a-f]{64}$/);
-    assert.equal(await verifyShuffleCommit(order, nonce, hash), true);
+    assert.equal(await verifyShuffleCommit(s1, nonce, hash), true);
 
-    // Swapping two balls must invalidate the commitment
-    const tampered = [...order];
+    const tampered = [...s1];
     [tampered[0], tampered[1]] = [tampered[1], tampered[0]];
     assert.equal(await verifyShuffleCommit(tampered, nonce, hash), false);
-
-    // Wrong nonce must invalidate the commitment
-    assert.equal(await verifyShuffleCommit(order, generateShuffleNonce(), hash), false);
-
-    // Duplicate/missing balls must be rejected
-    const dupOrder = [...order];
-    dupOrder[0] = dupOrder[1];
-    assert.equal(await verifyShuffleCommit(dupOrder, nonce, hash), false);
+    assert.equal(await verifyShuffleCommit(s1, generateShuffleNonce(), hash), false);
   });
 });

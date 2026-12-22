@@ -1,13 +1,15 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+import type { Auth, GoogleAuthProvider } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+/**
+ * Firebase is intentionally disabled during Phase 1 review so the game runs 100% locally
+ * with zero network calls or external auth/database dependencies.
+ */
+export const FIREBASE_ENABLED = false;
+
+export const db: Firestore | null = null;
+export const auth: Auth | null = null;
+export const googleProvider: GoogleAuthProvider | null = null;
 
 export enum OperationType {
   CREATE = 'create',
@@ -42,42 +44,19 @@ export function handleFirestoreError(
 ): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
+    authInfo: {},
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
 export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
-    }
-    // Permission denied on default-deny /test/connection still proves server reachability
-    return true;
-  }
+  return false;
 }
 
 export const DEVELOPER_ADMIN_EMAIL = 'yitnabereket18@gmail.com';
 
 export function isCurrentUserAdmin(): boolean {
-  const u = auth.currentUser;
-  return Boolean(u && u.emailVerified && u.email?.toLowerCase() === DEVELOPER_ADMIN_EMAIL);
+  return false;
 }
