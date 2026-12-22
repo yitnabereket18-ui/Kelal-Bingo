@@ -57,12 +57,17 @@ function initSigningKeys(): {
   }
 
   if (!privateKey || !publicKey) {
+    if (isProd) {
+      throw new Error(
+        '[License] FATAL: DEVELOPER_PRIVATE_KEY_PEM must be set to a valid EC P-256 private key in production.',
+      );
+    }
     const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     privateKey = pair.privateKey;
     publicKey = pair.publicKey;
     ephemeral = true;
-    console.log(
-      '[License] Generated ephemeral ECDSA P-256 signing keypair in memory. Set a valid PEM DEVELOPER_PRIVATE_KEY_PEM in Secrets to keep keys persistent across restarts.',
+    console.warn(
+      '[License] DEV ONLY: Generated ephemeral ECDSA P-256 signing keypair in memory. Set DEVELOPER_PRIVATE_KEY_PEM for persistent keys.',
     );
   }
 
@@ -811,7 +816,7 @@ async function startServer() {
   if (!isProd) {
     // Serve a zero-WebSocket /@vite/client shim because HMR is disabled in this environment
     // and Vite 8's default client unconditionally opens a WebSocket that closes with an error.
-    app.get('/@vite/client', (_req, res) => {
+    app.get(['/@vite/client', '/Kelal-Bingo/@vite/client'], (_req, res) => {
       res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.send(`

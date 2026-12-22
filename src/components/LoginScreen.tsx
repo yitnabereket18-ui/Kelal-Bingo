@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, Phone, Upload, User, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, Phone, ShieldCheck, Upload, User, UserPlus } from 'lucide-react';
+import { appAssetUrl } from '../data/constants';
 import { UserAccount } from '../types/bingo';
+import { BLOCKED_CARTELA_IDS, OFFICIAL_DECK_COUNT, isCardBlocked } from '../utils/cartelaDeck';
 import { verifyActivationPackage } from '../utils/packageCrypto';
-import { hashPassword } from '../utils/storage';
+import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from '../utils/storage';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginScreenProps {
@@ -30,14 +32,61 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onCopyPhone,
   onOpenAdmin,
 }) => {
-  const [mode, setMode] = useState<'login' | 'activate'>('login');
+  const isFirstRun = users.length === 0;
+  const [mode, setMode] = useState<'setup' | 'login' | 'activate'>(isFirstRun ? 'setup' : 'login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (isFirstRun && mode !== 'setup') {
+      setMode('setup');
+    } else if (!isFirstRun && mode === 'setup') {
+      setMode('login');
+    }
+  }, [isFirstRun, mode]);
+
+  const handleFirstRunOwnerSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const uname = username.trim().toLowerCase();
+    if (uname.length < 3) {
+      setError('Owner username must be at least 3 characters.');
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Owner password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const validCardIds = Array.from({ length: OFFICIAL_DECK_COUNT }, (_, i) => i + 1).filter(
+        (id) => !isCardBlocked(id),
+      );
+      const owner: UserAccount = {
+        username: uname,
+        passwordHash: await hashPassword(password),
+        displayName: displayName.trim() || `${hallName} Owner`,
+        role: 'owner',
+        balance: 0,
+        unlockedCartelas: validCardIds,
+        createdAt: new Date().toISOString(),
+        active: true,
+      };
+      onCreateAccount(owner);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,11 +100,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     try {
       const found = users.find((u) => u.username.toLowerCase() === uname);
       if (!found) {
-        setError('Account not found on this device. Activate an account first.');
+        setError('Account not found on this device.');
         return;
       }
-      const pwHash = await hashPassword(password);
-      if (found.passwordHash !== pwHash) {
+      const valid = await verifyPassword(password, found.passwordHash);
+      if (!valid) {
         setError('Incorrect password. Please try again.');
         return;
       }
@@ -73,8 +122,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setError('Username must be at least 3 characters.');
       return;
     }
-    if (password.length < 4) {
-      setError('Password must be at least 4 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
     if (users.some((u) => u.username.toLowerCase() === uname)) {
@@ -89,7 +142,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         displayName: displayName.trim() || uname,
         role: 'player',
         balance: 0,
-        unlockedCartelas: Array.from({ length: 10 }, (_, i) => i + 1), // Starter 10 cards, unlock more via .kmtf
+        unlockedCartelas: Array.from({ length: 10 }, (_, i) => i + 1).filter((id) => !isCardBlocked(id)),
         createdAt: new Date().toISOString(),
         active: true,
       };
@@ -120,8 +173,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
     const pw = password.trim();
-    if (pw.length < 4) {
-      setError('Please enter your new password (at least 4 characters) above, then import your .hba file.');
+    if (pw.length < MIN_PASSWORD_LENGTH) {
+      setError(`Please enter a password (at least ${MIN_PASSWORD_LENGTH} characters) above, then import your .hba file.`);
       return;
     }
     const newUser: UserAccount = {
@@ -130,24 +183,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       displayName: res.pkg.displayName,
       role: 'player',
       balance: res.pkg.initialCoins,
-      unlockedCartelas: res.pkg.initialCartelas,
+      unlockedCartelas: res.pkg.initialCartelas.filter((id) => !isCardBlocked(id)),
       createdAt: new Date().toISOString(),
       active: true,
     };
     onCreateAccount(newUser, res.pkg.pkgId);
   };
 
-  const quickFill = (u: string, p: string) => {
-    setMode('login');
-    setUsername(u);
-    setPassword(p);
-    setError(null);
-  };
+  const usableCardCount = OFFICIAL_DECK_COUNT - BLOCKED_CARTELA_IDS.length;
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-slate-950 text-white">
       <img
-        src="/src/assets/images/theme_lake_tana_1797870960747.jpg"
+        src={appAssetUrl('src/assets/images/theme_lake_tana_1797870960747.jpg')}
         alt="Lake Tana golden hour backdrop"
         referrerPolicy="no-referrer"
         className="absolute inset-0 h-full w-full object-cover"
@@ -164,7 +212,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         {/* Top strip */}
         <div className="flex items-center justify-between gap-6">
           <div className="flex items-center gap-3">
-            <img src={logoDataUrl || '/icon.svg'} alt={hallName} className="h-9 w-9 rounded-xl object-cover shadow-lg" />
+            <img
+              src={logoDataUrl || appAssetUrl('icon.svg')}
+              alt={hallName}
+              className="h-9 w-9 rounded-xl object-cover shadow-lg"
+            />
             <span className="text-xl font-extrabold tracking-tight text-white">{hallName}</span>
           </div>
           <div className="flex items-center gap-3">
@@ -192,18 +244,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               Run your bingo hall with speed, clarity, and total control.
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-slate-200/90 sm:text-lg">
-              Call numbers with Amharic &amp; Arada nicknames, verify winners in one tap, unlock cartelas and recharge coins with signed single-use packages—no internet needed.
+              Call numbers with Amharic &amp; Arada nicknames, verify winners on the last ball called, and manage your hall 100% locally with zero default passwords.
             </p>
 
             <div className="flex flex-wrap items-center gap-8 pt-2 text-sm text-slate-200/85">
               <div>
-                <div className="font-mono-num text-2xl font-bold text-white">200</div>
-                <div className="text-xs text-slate-300">Validated cartelas</div>
+                <div className="font-mono-num text-2xl font-bold text-white">{usableCardCount}</div>
+                <div className="text-xs text-slate-300">Active PDF cards ({BLOCKED_CARTELA_IDS.length} blocked)</div>
               </div>
               <div className="h-9 w-px bg-white/15" />
               <div>
                 <div className="font-mono-num text-2xl font-bold text-white">.kmtf / .bmn</div>
-                <div className="text-xs text-slate-300">Signed offline packages</div>
+                <div className="text-xs text-slate-300">Built-in key verified</div>
               </div>
               <div className="h-9 w-px bg-white/15" />
               <div>
@@ -218,13 +270,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="rounded-2xl border border-white/15 bg-slate-950/80 p-7 shadow-2xl backdrop-blur-xl sm:p-8">
               <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-4">
                 <div>
-                  <h2 className="text-xl font-bold text-white">
-                    {mode === 'login' ? 'Welcome back' : 'Activate account'}
+                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                    {mode === 'setup' && <ShieldCheck className="h-5 w-5 text-emerald-400" />}
+                    {mode === 'setup'
+                      ? 'First-Run Owner Setup'
+                      : mode === 'login'
+                        ? 'Welcome back'
+                        : 'Activate account'}
                   </h2>
                   <p className="mt-1 text-xs text-slate-300">
-                    {mode === 'login'
-                      ? 'Sign in to start calling rounds offline.'
-                      : 'Create a local player account or upload an .hba package.'}
+                    {mode === 'setup'
+                      ? `No default accounts exist. Set your owner password (min ${MIN_PASSWORD_LENGTH} characters) to initialize this hall.`
+                      : mode === 'login'
+                        ? 'Sign in with your account to call rounds offline.'
+                        : 'Create a local player account or import a signed .hba package.'}
                   </p>
                 </div>
               </div>
@@ -235,17 +294,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </div>
               )}
 
-              <form onSubmit={mode === 'login' ? handleLogin : handleLocalActivate} className="mt-5 space-y-4">
-                {mode === 'activate' && (
+              <form
+                onSubmit={
+                  mode === 'setup'
+                    ? handleFirstRunOwnerSetup
+                    : mode === 'login'
+                      ? handleLogin
+                      : handleLocalActivate
+                }
+                className="mt-5 space-y-4"
+              >
+                {(mode === 'setup' || mode === 'activate') && (
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-200">Hall / Display Name</label>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-200">
+                      {mode === 'setup' ? 'Hall / Owner Name' : 'Display Name'}
+                    </label>
                     <div className="relative">
                       <UserPlus className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g. Addis Bingo Lounge"
+                        placeholder={mode === 'setup' ? 'e.g. Addis Bingo Hall' : 'e.g. Operator Desk'}
                         className="w-full rounded-lg border border-white/15 bg-white/5 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
                       />
                     </div>
@@ -253,7 +323,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 )}
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-200">Username</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-200">
+                    {mode === 'setup' ? 'Owner Username' : 'Username'}
+                  </label>
                   <div className="relative">
                     <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
@@ -261,7 +333,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       autoComplete="username"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Enter username"
+                      placeholder={mode === 'setup' ? 'Choose owner username' : 'Enter username'}
                       className="w-full rounded-lg border border-white/15 bg-white/5 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
                     />
                   </div>
@@ -269,7 +341,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-200">
-                    {mode === 'activate' ? 'Set Password' : 'Password'}
+                    {mode === 'login' ? 'Password' : `New Password (min ${MIN_PASSWORD_LENGTH} chars)`}
                   </label>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -292,12 +364,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </div>
                 </div>
 
+                {(mode === 'setup' || mode === 'activate') && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-200">Confirm Password</label>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter password"
+                        className="w-full rounded-lg border border-white/15 bg-white/5 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={busy}
                   className="mt-2 w-full rounded-lg bg-red-600 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-900/30 transition hover:bg-red-500 disabled:opacity-60 cursor-pointer"
                 >
-                  {mode === 'login' ? 'Sign In' : 'Create Local Account'}
+                  {busy
+                    ? 'Securing...'
+                    : mode === 'setup'
+                      ? 'Create Owner Account & Start'
+                      : mode === 'login'
+                        ? 'Sign In'
+                        : 'Create Local Account'}
                 </button>
               </form>
 
@@ -322,45 +417,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               )}
 
               <div className="mt-5 flex items-center justify-between text-xs text-slate-300">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode((m) => (m === 'login' ? 'activate' : 'login'));
-                    setError(null);
-                  }}
-                  className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
-                >
-                  {mode === 'login' ? 'New user? Activate account' : 'Back to sign in'}
-                </button>
+                {mode === 'setup' ? (
+                  <span className="text-[11px] text-emerald-300">PBKDF2-SHA256 salted hash (120,000 rounds)</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode((m) => (m === 'login' ? 'activate' : 'login'));
+                      setError(null);
+                      setConfirmPassword('');
+                    }}
+                    className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    {mode === 'login' ? 'New user? Activate account' : 'Back to sign in'}
+                  </button>
+                )}
                 <span className="inline-flex items-center gap-1 text-slate-400">
                   <KeyRound className="h-3 w-3" />
                   Local only
                 </span>
               </div>
-
-              {mode === 'login' && (
-                <div className="mt-5 border-t border-white/10 pt-4">
-                  <p className="mb-2 text-[11px] font-medium text-slate-400">Quick demo access (password: 1234)</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => quickFill('bereket', '1234')}
-                      className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left transition hover:bg-white/10 cursor-pointer"
-                    >
-                      <div className="text-xs font-bold text-white">bereket</div>
-                      <div className="text-[11px] text-amber-300">Operator · 200 cards</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => quickFill('client006', '1234')}
-                      className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left transition hover:bg-white/10 cursor-pointer"
-                    >
-                      <div className="text-xs font-bold text-white">client006</div>
-                      <div className="text-[11px] text-slate-300">Player · 50 cards</div>
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

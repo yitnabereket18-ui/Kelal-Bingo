@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { appAssetUrl } from '../data/constants';
 import { Check, Download, Image as ImageIcon, RotateCcw, Shuffle, Upload } from 'lucide-react';
 
 type LogoTemplateId = 'royal_seal' | 'happy_badge' | 'shield_crest' | 'star_ring' | 'diamond_emblem' | 'minimal_mono';
@@ -493,7 +494,7 @@ export const LogoGeneratorTool: React.FC<LogoGeneratorToolProps> = ({
           <div className="flex w-full items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src={currentLogoDataUrl || '/icon.svg'}
+                src={currentLogoDataUrl || appAssetUrl('icon.svg')}
                 alt="Currently active hall logo"
                 className="h-9 w-9 shrink-0 rounded-lg border border-[var(--border)] object-cover bg-white/5"
               />

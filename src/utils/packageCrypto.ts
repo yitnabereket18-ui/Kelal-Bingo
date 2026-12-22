@@ -6,18 +6,35 @@ import {
 
 /**
  * Client-side public-key-only package verifier.
- * Private signing keys NEVER exist in the browser — only the developer server can sign packages.
+ * The developer's ECDSA P-256 PUBLIC key is compiled into the app bundle (never fetched at runtime
+ * and never read from localStorage). Set VITE_DEVELOPER_PUBLIC_KEY_JWK at build time to embed your
+ * permanent production signing public key. The matching PRIVATE key must stay only in your private
+ * signing tool / server environment (DEVELOPER_PRIVATE_KEY_PEM).
  */
-const PUBKEY_CACHE_KEY = 'hb_dev_public_key_v1';
-
-interface CachedPublicKey {
-  jwk: JsonWebKey;
-  fingerprint: string;
-  fetchedAt: string;
-}
+const BUILT_IN_PUBLIC_KEY_JWK: JsonWebKey | null = (() => {
+  try {
+    const raw =
+      typeof import.meta !== 'undefined'
+        ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DEVELOPER_PUBLIC_KEY_JWK
+        : undefined;
+    if (raw && raw.trim()) {
+      const parsed = JSON.parse(raw) as JsonWebKey;
+      if (parsed.kty === 'EC' && parsed.crv === 'P-256' && parsed.x && parsed.y && !('d' in parsed)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Malformed build-time key -> fail closed
+  }
+  return null;
+})();
 
 let cachedCryptoKey: CryptoKey | null = null;
 let cachedFingerprint: string | null = null;
+
+export function hasBuiltInDeveloperPublicKey(): boolean {
+  return BUILT_IN_PUBLIC_KEY_JWK !== null;
+}
 
 export async function sha256Hex(input: string): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
@@ -56,76 +73,38 @@ function base64UrlToBytes(input: string): Uint8Array | null {
   }
 }
 
-function readCachedPublicKey(): CachedPublicKey | null {
-  try {
-    const raw = localStorage.getItem(PUBKEY_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CachedPublicKey;
-    if (parsed?.jwk && parsed?.fingerprint) return parsed;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/** Sync the developer's public ECDSA P-256 verification key for offline verification */
+/** Import the compiled-in ECDSA P-256 public key (never trusts localStorage or remote endpoints) */
 export async function syncDeveloperPublicKey(): Promise<{ ok: boolean; fingerprint: string | null }> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     return { ok: false, fingerprint: null };
   }
+  if (!BUILT_IN_PUBLIC_KEY_JWK) {
+    cachedCryptoKey = null;
+    cachedFingerprint = null;
+    return { ok: false, fingerprint: null };
+  }
   try {
-    const res = await fetch('/api/license/public-key', { cache: 'no-store' });
-    if (res.ok) {
-      const data = (await res.json()) as { jwk: JsonWebKey; fingerprint: string };
-      if (data?.jwk && data?.fingerprint) {
-        const key = await crypto.subtle.importKey(
-          'jwk',
-          data.jwk,
-          { name: 'ECDSA', namedCurve: 'P-256' },
-          false,
-          ['verify'],
-        );
-        cachedCryptoKey = key;
-        cachedFingerprint = data.fingerprint;
-        try {
-          const entry: CachedPublicKey = {
-            jwk: data.jwk,
-            fingerprint: data.fingerprint,
-            fetchedAt: new Date().toISOString(),
-          };
-          localStorage.setItem(PUBKEY_CACHE_KEY, JSON.stringify(entry));
-        } catch {
-          // ignore storage quota
-        }
-        return { ok: true, fingerprint: data.fingerprint };
-      }
-    }
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      BUILT_IN_PUBLIC_KEY_JWK,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    );
+    const canonicalPub = `${BUILT_IN_PUBLIC_KEY_JWK.kty}|${BUILT_IN_PUBLIC_KEY_JWK.crv}|${BUILT_IN_PUBLIC_KEY_JWK.x}|${BUILT_IN_PUBLIC_KEY_JWK.y}`;
+    const fp = (await sha256Hex(canonicalPub)).slice(0, 16).toUpperCase();
+    cachedCryptoKey = key;
+    cachedFingerprint = fp;
+    return { ok: true, fingerprint: fp };
   } catch {
-    // Offline fallback: use cached public key
+    cachedCryptoKey = null;
+    cachedFingerprint = null;
+    return { ok: false, fingerprint: null };
   }
-
-  const cached = readCachedPublicKey();
-  if (cached) {
-    try {
-      cachedCryptoKey = await crypto.subtle.importKey(
-        'jwk',
-        cached.jwk,
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['verify'],
-      );
-      cachedFingerprint = cached.fingerprint;
-      return { ok: true, fingerprint: cached.fingerprint };
-    } catch {
-      return { ok: false, fingerprint: null };
-    }
-  }
-  return { ok: false, fingerprint: null };
 }
 
 export function getCachedKeyFingerprint(): string | null {
-  if (cachedFingerprint) return cachedFingerprint;
-  return readCachedPublicKey()?.fingerprint ?? null;
+  return cachedFingerprint;
 }
 
 async function getVerificationKey(): Promise<CryptoKey | null> {

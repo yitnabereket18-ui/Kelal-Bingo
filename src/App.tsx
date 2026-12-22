@@ -60,24 +60,25 @@ import {
   updateAmbience,
   warmAradaClips,
 } from './utils/audioEngine';
-import { getDefaultDeck } from './utils/cartelaDeck';
+import { getBlockedCardReason, getDefaultDeck, isCardBlocked } from './utils/cartelaDeck';
 import {
   CANCEL_REFUND_RULE,
   LATE_CLAIM_RULE,
   ROUNDING_RULE,
-  calculateCancelRefund,
   calculateRoundEconomics,
   calculateWinnerPayouts,
   canChangeCartelasOrStake,
   canEditDeckOrRules,
   canManualCallBall,
   canOperateCaller,
+  canUndoLastBallEvent,
   checkCartelaWinnerWithClaimInfo,
   computeShuffleCommitHash,
   cryptoShuffleNumbers,
+  evaluateCancelRefundFromLog,
   findValidWinnersOnLastBall,
   generateShuffleNonce,
-  hasAnyCardWonSoFar,
+  getAllEverDrawnNumbers,
   isOwnerRole,
   isRoundActivePhase,
 } from './utils/gameRules';
@@ -245,7 +246,7 @@ export default function App() {
       const snap = loadActiveGame();
       if (snap && snap.phase !== 'PRE_GAME') {
         setPhase(snap.phase === 'RUNNING' || snap.phase === 'SHUFFLING' ? 'PAUSED' : snap.phase);
-        setSelectedCartelaIds(snap.selectedCartelaIds);
+        setSelectedCartelaIds(snap.selectedCartelaIds.filter((id) => !isCardBlocked(id)));
         setCalledNumbers(snap.calledNumbers);
         setRemainingNumbers(snap.remainingNumbers);
         setStakePerCard(snap.stakePerCard);
@@ -419,19 +420,40 @@ export default function App() {
     return selectedCartelaIds.map((id) => byId.get(id)).filter((c): c is Cartela => !!c);
   }, [deck, selectedCartelaIds]);
 
-  const { liveWinners, nearWinCount, hasAnyWinnerInRound } = useMemo(() => {
+  const everCalledNumbers = useMemo(
+    () => getAllEverDrawnNumbers(callLog, calledNumbers),
+    [callLog, calledNumbers],
+  );
+
+  const canUndoLastBall = useMemo(
+    () => (activeUser ? canUndoLastBallEvent(activeUser.role, calledNumbers, callLog) : false),
+    [activeUser, calledNumbers, callLog],
+  );
+
+  const cancelRefundEval = useMemo(
+    () =>
+      evaluateCancelRefundFromLog(
+        deductedFee,
+        activeCards,
+        callLog,
+        calledNumbers,
+        patternMode,
+      ),
+    [deductedFee, activeCards, callLog, calledNumbers, patternMode],
+  );
+
+  const { liveWinners, nearWinCount } = useMemo(() => {
     if (calledNumbers.length === 0 || activeCards.length === 0) {
-      return { liveWinners: [] as WinnerCheckResult[], nearWinCount: 0, hasAnyWinnerInRound: false };
+      return { liveWinners: [] as WinnerCheckResult[], nearWinCount: 0 };
     }
-    const winners = findValidWinnersOnLastBall(activeCards, calledNumbers, patternMode);
+    const winners = findValidWinnersOnLastBall(activeCards, calledNumbers, patternMode, everCalledNumbers);
     let near = 0;
     for (const card of activeCards) {
-      const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
+      const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode, everCalledNumbers);
       if (!res.isWinner && !res.isLateClaim && res.missingForClosestLine === 1) near++;
     }
-    const anyWon = hasAnyCardWonSoFar(activeCards, calledNumbers, patternMode);
-    return { liveWinners: winners, nearWinCount: near, hasAnyWinnerInRound: anyWon };
-  }, [activeCards, calledNumbers, patternMode]);
+    return { liveWinners: winners, nearWinCount: near };
+  }, [activeCards, calledNumbers, patternMode, everCalledNumbers]);
 
   // Compute hot balls drawn in the last 3 completed rounds
   const { lastThreeRoundBallSet, hotBallCounts } = useMemo(() => {
@@ -792,6 +814,15 @@ export default function App() {
       notify('Only owners and operators can start a round before play begins.', 'error');
       return;
     }
+    const blockedSelected = selectedCartelaIds.filter((id) => isCardBlocked(id));
+    if (blockedSelected.length > 0) {
+      const firstId = blockedSelected[0];
+      notify(
+        `Cannot start: blocked misprinted card(s) ${blockedSelected.map((id) => `#${id}`).join(', ')} selected (${getBlockedCardReason(firstId) ?? 'reprint required'}).`,
+        'error',
+      );
+      return;
+    }
     const econ = calculateRoundEconomics(stake, selectedCartelaIds.length, settings.deductionPercent);
     const deduction = econ.houseIncome;
     if (deduction > activeUser.balance) {
@@ -935,7 +966,10 @@ export default function App() {
   };
 
   const handleUndoLastBall = () => {
-    if (!activeUser || !isOwnerRole(activeUser.role) || calledNumbers.length === 0) return;
+    if (!activeUser || !canUndoLastBallEvent(activeUser.role, calledNumbers, callLog)) {
+      notify('Undo is only allowed for the owner to correct the most recent manual call.', 'warning');
+      return;
+    }
     const lastBall = calledNumbers[calledNumbers.length - 1];
     const nowIso = new Date().toISOString();
     setCalledNumbers((prev) => prev.slice(0, -1));
@@ -956,10 +990,10 @@ export default function App() {
         actor: activeUser.username,
         action: 'undo_ball',
         ball: lastBall,
-        detail: `Undid ball ${lastBall} and returned it to draw queue`,
+        detail: `Undid manual ball ${lastBall} and returned it to draw queue`,
       },
     ]);
-    notify(`Undid ball ${lastBall} (logged)`, 'info');
+    notify(`Undid manual ball ${lastBall} (logged)`, 'info');
   };
 
   const clearRoundRuntimeState = () => {
@@ -1071,11 +1105,12 @@ export default function App() {
   const handleConfirmCancelRound = (reason: string) => {
     if (!activeUser) return;
     if (!canOperateCaller(activeUser.role)) return;
-    const hasWinningCard = hasAnyCardWonSoFar(activeCards, calledNumbers, patternMode);
-    const { refundAmount, reason: refundNote } = calculateCancelRefund(
+    const { refundAmount, reason: refundNote, everDrawnCount } = evaluateCancelRefundFromLog(
       deductedFee,
-      calledNumbers.length,
-      hasWinningCard,
+      activeCards,
+      callLog,
+      calledNumbers,
+      patternMode,
     );
     const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
     const nowIso = new Date().toISOString();
@@ -1114,7 +1149,7 @@ export default function App() {
       winningCardIds: [],
       winningPattern: 'Cancelled',
       patternMode,
-      ballsCalled: calledNumbers.length,
+      ballsCalled: everDrawnCount,
       calledNumbers: [...calledNumbers],
       operatorUsername: activeUser.username,
       cancelReason: reason,
@@ -1500,7 +1535,7 @@ export default function App() {
             onCopyPhone={handleCopyPhone}
             canOperate={canOperateCaller(activeUser.role)}
             canManualCall={canManualCallBall(activeUser.role, settings.manualCallingEnabled, phase)}
-            canUndoLastBall={isOwnerRole(activeUser.role) && calledNumbers.length > 0}
+            canUndoLastBall={canUndoLastBall}
             shuffleCommitHash={shuffleCommitHash}
             onUndoLastBall={handleUndoLastBall}
             onOpenShuffleProof={() => setShuffleProofOpen(true)}
@@ -1585,9 +1620,14 @@ export default function App() {
         totalDeckSize={deck.length}
         onClose={() => setPickerOpen(false)}
         onConfirm={(ids) => {
-          setSelectedCartelaIds(ids);
+          const allowed = ids.filter((id) => !isCardBlocked(id));
+          setSelectedCartelaIds(allowed);
           setPickerOpen(false);
-          if (ids.length > 0) notify(`${ids.length} cartelas selected`, 'success');
+          if (allowed.length < ids.length) {
+            notify('Blocked misprinted cards (#4, #37, #60, #76) were excluded.', 'warning');
+          } else if (allowed.length > 0) {
+            notify(`${allowed.length} cartelas selected`, 'success');
+          }
         }}
       />
 
@@ -1619,6 +1659,7 @@ export default function App() {
         open={winnerOpen}
         activeCards={activeCards}
         calledNumbers={calledNumbers}
+        everCalledNumbers={everCalledNumbers}
         patternMode={patternMode}
         winnerPayout={Math.max(
           0,
@@ -1741,8 +1782,8 @@ export default function App() {
         open={cancelRoundOpen}
         roundNumber={roundNumber}
         deductedFee={deductedFee}
-        ballsCalled={calledNumbers.length}
-        hasWinningCard={hasAnyWinnerInRound}
+        ballsCalled={cancelRefundEval.everDrawnCount}
+        hasWinningCard={cancelRefundEval.hasAnyEverWinner}
         onClose={() => setCancelRoundOpen(false)}
         onConfirmCancel={handleConfirmCancelRound}
       />

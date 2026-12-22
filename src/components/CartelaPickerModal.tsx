@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, Search, Trash2, X } from 'lucide-react';
+import { Ban, Lock, Search, Trash2, X } from 'lucide-react';
+import { BLOCKED_CARTELA_IDS, getBlockedCardReason, isCardBlocked } from '../utils/cartelaDeck';
 
 interface CartelaPickerModalProps {
   open: boolean;
@@ -18,12 +19,14 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const [selected, setSelected] = useState<Set<number>>(() => new Set(initialSelected));
+  const [selected, setSelected] = useState<Set<number>>(
+    () => new Set(initialSelected.filter((id) => !isCardBlocked(id))),
+  );
   const [search, setSearch] = useState('');
 
   React.useEffect(() => {
     if (open) {
-      setSelected(new Set(initialSelected));
+      setSelected(new Set(initialSelected.filter((id) => !isCardBlocked(id))));
       setSearch('');
     }
   }, [open, initialSelected]);
@@ -40,7 +43,7 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
   if (!open) return null;
 
   const toggle = (id: number) => {
-    if (!unlockedSet.has(id)) return;
+    if (!unlockedSet.has(id) || isCardBlocked(id)) return;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -52,12 +55,14 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
   const selectRange = (count: number) => {
     const next = new Set(selected);
     for (let id = 1; id <= count && id <= totalDeckSize; id++) {
-      if (unlockedSet.has(id)) next.add(id);
+      if (unlockedSet.has(id) && !isCardBlocked(id)) next.add(id);
     }
     setSelected(next);
   };
 
-  const selectedSorted = Array.from(selected).sort((a, b) => a - b);
+  const selectedSorted = Array.from(selected)
+    .filter((id) => !isCardBlocked(id))
+    .sort((a, b) => a - b);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6 backdrop-blur-sm">
@@ -69,7 +74,10 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
             <p className="text-xs text-[var(--fg-muted)]">
               <span className="font-mono-num font-semibold">{unlockedSet.size}</span> of{' '}
               <span className="font-mono-num">{totalDeckSize}</span> unlocked ·{' '}
-              <span className="font-mono-num font-semibold text-[var(--brand)]">{selected.size}</span> selected
+              <span className="font-mono-num font-semibold text-[var(--brand)]">{selectedSorted.length}</span> selected ·{' '}
+              <span className="text-red-600 dark:text-red-400">
+                Blocked until reprinted: {BLOCKED_CARTELA_IDS.map((id) => `#${id}`).join(', ')}
+              </span>
             </p>
           </div>
           <button
@@ -134,22 +142,44 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
           <div className="grid grid-cols-5 gap-2 sm:grid-cols-8 md:grid-cols-10">
             {filteredIds.map((id) => {
               const isUnlocked = unlockedSet.has(id);
-              const isSelected = selected.has(id);
+              const isBlocked = isCardBlocked(id);
+              const blockedReason = isBlocked ? getBlockedCardReason(id) : null;
+              const isSelected = selected.has(id) && !isBlocked;
+              const disabled = !isUnlocked || isBlocked;
               return (
                 <button
                   key={id}
                   type="button"
-                  disabled={!isUnlocked}
+                  disabled={disabled}
+                  title={
+                    isBlocked
+                      ? blockedReason ?? `Cartela #${id} is blocked until reprinted`
+                      : !isUnlocked
+                        ? `Cartela #${id} is locked`
+                        : undefined
+                  }
                   onClick={() => toggle(id)}
-                  className={`font-mono-num relative flex h-12 items-center justify-center rounded-xl border text-sm font-bold transition cursor-pointer ${
-                    !isUnlocked
-                      ? 'border-dashed border-[var(--border)] bg-slate-200/35 text-[var(--fg-muted)] opacity-50 cursor-not-allowed dark:bg-slate-800/40'
-                      : isSelected
-                        ? 'border-red-600 bg-red-600 text-white shadow-md shadow-red-900/20 scale-[1.03]'
-                        : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg)] hover:border-amber-500 hover:bg-amber-500/10'
+                  className={`font-mono-num relative flex h-12 flex-col items-center justify-center rounded-xl border text-sm font-bold transition ${
+                    isBlocked
+                      ? 'border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300 cursor-not-allowed opacity-85'
+                      : !isUnlocked
+                        ? 'border-dashed border-[var(--border)] bg-slate-200/35 text-[var(--fg-muted)] opacity-50 cursor-not-allowed dark:bg-slate-800/40'
+                        : isSelected
+                          ? 'border-red-600 bg-red-600 text-white shadow-md shadow-red-900/20 scale-[1.03] cursor-pointer'
+                          : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg)] hover:border-amber-500 hover:bg-amber-500/10 cursor-pointer'
                   }`}
                 >
-                  {isUnlocked ? (
+                  {isBlocked ? (
+                    <>
+                      <span className="inline-flex items-center gap-0.5 text-[11px] leading-none">
+                        <Ban className="h-3 w-3 shrink-0" />
+                        {id}
+                      </span>
+                      <span className="text-[9px] font-extrabold uppercase tracking-tight leading-none mt-0.5">
+                        Blocked
+                      </span>
+                    </>
+                  ) : isUnlocked ? (
                     id
                   ) : (
                     <span className="inline-flex items-center gap-0.5 text-[11px]">

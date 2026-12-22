@@ -14,6 +14,27 @@ const FROZEN_OFFICIAL_DECK: readonly Cartela[] = (officialDeckData.cards as Cart
 
 export const OFFICIAL_DECK_COUNT = FROZEN_OFFICIAL_DECK.length;
 
+/**
+ * Physically misprinted cards found by rendering & auditing Happy_Bingo_Cartela_print150_d6742f48.pdf.
+ * Blocked from play until reprinted. Card #28 remains active while its duplicate #60 is blocked.
+ */
+export const BLOCKED_CARTELA_REASONS: Readonly<Record<number, string>> = {
+  4: 'Misprinted PDF: number 50 appears twice in column G (rows 2 & 5).',
+  37: 'Misprinted PDF: out-of-range number 77 in column O (row 2).',
+  60: 'Misprinted PDF: exact duplicate grid of Card #28.',
+  76: 'Misprinted PDF: out-of-range number 17 in column B (row 2).',
+};
+
+export const BLOCKED_CARTELA_IDS: readonly number[] = [4, 37, 60, 76];
+
+export function isCardBlocked(cardId: number): boolean {
+  return Object.prototype.hasOwnProperty.call(BLOCKED_CARTELA_REASONS, cardId);
+}
+
+export function getBlockedCardReason(cardId: number): string | null {
+  return BLOCKED_CARTELA_REASONS[cardId] ?? null;
+}
+
 function cloneCard(card: Cartela): Cartela {
   return {
     id: card.id,

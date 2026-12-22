@@ -122,12 +122,23 @@ export const ENGLISH_LETTER_PHONETIC: Record<BingoLetter, string> = {
   O: 'Oh',
 };
 
+/** Resolve a public/unbundled asset path relative to Vite's configured base (/Kelal-Bingo/) */
+export function appAssetUrl(relPath: string): string {
+  const envBase =
+    typeof import.meta !== 'undefined'
+      ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.BASE_URL
+      : undefined;
+  const base = envBase && envBase.trim() ? envBase : '/';
+  const cleanBase = base.endsWith('/') ? base : `${base}/`;
+  return `${cleanBase}${relPath.replace(/^\/+/, '')}`;
+}
+
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'midnight_gold',
     name: 'Midnight Gold',
     subtitle: 'Deep navy architectural matte',
-    image: '/src/assets/images/theme_midnight_gold_1797870964159.jpg',
+    image: appAssetUrl('src/assets/images/theme_midnight_gold_1797870964159.jpg'),
     defaultDark: true,
     scrim: 'linear-gradient(180deg, rgba(9,14,26,0.58) 0%, rgba(9,14,26,0.72) 100%)',
   },
@@ -135,7 +146,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: 'lake_tana',
     name: 'Lake Tana',
     subtitle: 'Golden hour highland horizon',
-    image: '/src/assets/images/theme_lake_tana_1797870960747.jpg',
+    image: appAssetUrl('src/assets/images/theme_lake_tana_1797870960747.jpg'),
     defaultDark: true,
     scrim: 'linear-gradient(180deg, rgba(8,20,30,0.52) 0%, rgba(8,18,28,0.72) 100%)',
   },
@@ -143,7 +154,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: 'hawassa_dusk',
     name: 'Hawassa Dusk',
     subtitle: 'Twilight mirror reflection',
-    image: '/src/assets/images/theme_hawassa_dusk_1797870963577.jpg',
+    image: appAssetUrl('src/assets/images/theme_hawassa_dusk_1797870963577.jpg'),
     defaultDark: true,
     scrim: 'linear-gradient(180deg, rgba(16,14,32,0.48) 0%, rgba(12,12,26,0.72) 100%)',
   },
@@ -151,7 +162,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: 'emerald_hall',
     name: 'Emerald Hall',
     subtitle: 'Classic private-club felt',
-    image: '/src/assets/images/theme_emerald_hall_1797870962183.jpg',
+    image: appAssetUrl('src/assets/images/theme_emerald_hall_1797870962183.jpg'),
     defaultDark: true,
     scrim: 'linear-gradient(180deg, rgba(5,22,16,0.40) 0%, rgba(4,16,12,0.60) 100%)',
   },
@@ -159,7 +170,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: 'crimson_shadow',
     name: 'Crimson Shadow',
     subtitle: 'Deep slate & warm amber',
-    image: '/src/assets/images/theme_crimson_shadow_1797870963140.jpg',
+    image: appAssetUrl('src/assets/images/theme_crimson_shadow_1797870963140.jpg'),
     defaultDark: true,
     scrim: 'linear-gradient(180deg, rgba(18,8,10,0.50) 0%, rgba(12,6,8,0.72) 100%)',
   },
@@ -167,7 +178,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: 'coastal_horizon',
     name: 'Coastal Horizon',
     subtitle: 'Bright sunlit daylight',
-    image: '/src/assets/images/theme_coastal_horizon_1797870964920.jpg',
+    image: appAssetUrl('src/assets/images/theme_coastal_horizon_1797870964920.jpg'),
     defaultDark: false,
     scrim: 'linear-gradient(180deg, rgba(248,250,252,0.56) 0%, rgba(241,245,249,0.76) 100%)',
   },
@@ -225,9 +236,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   manualCallingEnabled: false,
 };
 
-export const REFERENCE_ARADA_AUDIO_URL = '/assets/aistudio/Bingo_1_80ea25f3.mp3';
-export const ARADA_CLIP_BASE_URL = '/assets/audio/arada';
-export const ARADA_CLIP_MANIFEST_URL = '/assets/audio/arada/manifest.json';
+export const REFERENCE_ARADA_AUDIO_URL = appAssetUrl('assets/aistudio/Bingo_1_80ea25f3.mp3');
+export const ARADA_CLIP_BASE_URL = appAssetUrl('assets/audio/arada');
+export const ARADA_CLIP_MANIFEST_URL = appAssetUrl('assets/audio/arada/manifest.json');
 
 export function getAradaClipUrl(key: string): string {
   return `${ARADA_CLIP_BASE_URL}/${key.toUpperCase()}.mp3`;

@@ -6,13 +6,16 @@ import { DEFAULT_SETTINGS } from '../src/data/constants';
 import { FIREBASE_ENABLED, auth, db, isCurrentUserAdmin, testConnection } from '../src/firebase';
 import { Cartela } from '../src/types/bingo';
 import {
+  BLOCKED_CARTELA_IDS,
   OFFICIAL_DECK_COUNT,
   OFFICIAL_DECK_FORMAT,
   OFFICIAL_DECK_MISSING_IDS,
   OFFICIAL_DECK_SOURCE,
   OFFICIAL_DECK_VERSION,
   checkCartelaWinner,
+  getBlockedCardReason,
   getDefaultDeck,
+  isCardBlocked,
   validateDeck,
 } from '../src/utils/cartelaDeck';
 import {
@@ -36,18 +39,33 @@ import {
   canManualCallBall,
   canOperateCaller,
   canToggleManualCalling,
+  canUndoLastBallEvent,
   checkCartelaWinnerWithClaimInfo,
   computeShuffleCommitHash,
   cryptoRandomInt,
   cryptoShuffleNumbers,
+  evaluateCancelRefundFromLog,
   findValidWinnersOnLastBall,
   generateShuffleNonce,
+  getAllEverDrawnNumbers,
   hasAnyCardWonSoFar,
   isOwnerRole,
   isRoundActivePhase,
   validateCancelReason,
   verifyShuffleCommit,
 } from '../src/utils/gameRules';
+import {
+  hasBuiltInDeveloperPublicKey,
+  sha256Hex,
+  syncDeveloperPublicKey,
+} from '../src/utils/packageCrypto';
+import {
+  MIN_PASSWORD_LENGTH,
+  PBKDF2_ITERATIONS,
+  ensureSeedUsers,
+  hashPassword,
+  verifyPassword,
+} from '../src/utils/storage';
 import { decodeCartelaGrid, encodeCartelaGrid } from '../src/utils/qrLinks';
 
 const OFFICIAL_DECK_PATH = path.resolve(process.cwd(), 'src/data/officialDeck.json');
@@ -470,5 +488,194 @@ describe('Phase 1 — CSPRNG shuffle & SHA-256 commit-reveal', () => {
     [tampered[0], tampered[1]] = [tampered[1], tampered[0]];
     assert.equal(await verifyShuffleCommit(tampered, nonce, hash), false);
     assert.equal(await verifyShuffleCommit(s1, generateShuffleNonce(), hash), false);
+  });
+});
+
+describe('Pre-Phase 2 — Blocked cards, manual-only undo & ever-drawn checks', () => {
+  it('blocks misprinted PDF cards #4, #37, #60, and #76 while keeping #28 usable', () => {
+    assert.deepEqual([...BLOCKED_CARTELA_IDS], [4, 37, 60, 76]);
+    for (const id of [4, 37, 60, 76]) {
+      assert.equal(isCardBlocked(id), true, `Expected card #${id} to be blocked`);
+      const reason = getBlockedCardReason(id);
+      assert.ok(reason && reason.length > 10, `Expected descriptive reason for card #${id}`);
+    }
+    assert.equal(isCardBlocked(28), false);
+    assert.equal(getBlockedCardReason(28), null);
+    assert.equal(isCardBlocked(1), false);
+    assert.equal(isCardBlocked(149), false);
+  });
+
+  it('limits undo strictly to owner correcting the most recent manual ball call', () => {
+    const manualLog = [
+      { num: 10, seq: 1, source: 'auto' as const, calledAt: '2026-12-22T00:00:00Z', calledBy: 'owner' },
+      { num: 22, seq: 2, source: 'manual' as const, calledAt: '2026-12-22T00:00:05Z', calledBy: 'owner' },
+    ];
+    assert.equal(canUndoLastBallEvent('owner', [10, 22], manualLog), true);
+    assert.equal(canUndoLastBallEvent('operator', [10, 22], manualLog), false);
+    assert.equal(canUndoLastBallEvent('player', [10, 22], manualLog), false);
+
+    // Cannot undo an auto/CSPRNG call
+    const autoLog = [
+      { num: 10, seq: 1, source: 'auto' as const, calledAt: '2026-12-22T00:00:00Z', calledBy: 'owner' },
+      { num: 22, seq: 2, source: 'auto' as const, calledAt: '2026-12-22T00:00:05Z', calledBy: 'owner' },
+    ];
+    assert.equal(canUndoLastBallEvent('owner', [10, 22], autoLog), false);
+
+    // After the manual call is marked undone, the underlying auto ball still cannot be undone
+    const afterUndoLog = [
+      manualLog[0],
+      { ...manualLog[1], undone: true, undoneAt: '2026-12-22T00:00:06Z', undoneBy: 'owner' },
+    ];
+    assert.equal(canUndoLastBallEvent('owner', [10], afterUndoLog), false);
+    assert.equal(canUndoLastBallEvent('owner', [], manualLog), false);
+  });
+
+  it('counts undone balls toward the 5-ball cancel refund limit and prior-win check', () => {
+    const card = getDefaultDeck(1)[0];
+    const safeBalls = [1, 3, 4, 5].filter((n) => !card.grid.flat().includes(n));
+    const fifthBall = [6, 7, 8, 9, 11].find((n) => !card.grid.flat().includes(n))!;
+
+    // 4 balls remain on board, but a 5th ball was drawn and undone -> NO refund!
+    const callLog5 = [
+      ...safeBalls.map((num, idx) => ({
+        num,
+        seq: idx + 1,
+        source: 'auto' as const,
+        calledAt: '2026-12-22T00:00:00Z',
+        calledBy: 'owner',
+      })),
+      {
+        num: fifthBall,
+        seq: 5,
+        source: 'manual' as const,
+        calledAt: '2026-12-22T00:00:05Z',
+        calledBy: 'owner',
+        undone: true,
+      },
+    ];
+    const ever5 = getAllEverDrawnNumbers(callLog5, safeBalls);
+    assert.equal(ever5.length, 5);
+    const eval5 = evaluateCancelRefundFromLog(50, [card], callLog5, safeBalls, 'any_line');
+    assert.equal(eval5.everDrawnCount, 5);
+    assert.equal(eval5.eligible, false);
+    assert.equal(eval5.refundAmount, 0);
+
+    // Only 4 balls ever drawn, and the 4th ball completed a diagonal before being undone -> NO refund!
+    const diag = [card.grid[0][0], card.grid[1][1], card.grid[3][3], card.grid[4][4]];
+    const diagLog = diag.map((num, idx) => ({
+      num,
+      seq: idx + 1,
+      source: idx === 3 ? ('manual' as const) : ('auto' as const),
+      calledAt: '2026-12-22T00:00:00Z',
+      calledBy: 'owner',
+      undone: idx === 3,
+    }));
+    const evalWin = evaluateCancelRefundFromLog(50, [card], diagLog, diag.slice(0, 3), 'any_line');
+    assert.equal(evalWin.everDrawnCount, 4);
+    assert.equal(evalWin.hasAnyEverWinner, true);
+    assert.equal(evalWin.eligible, false);
+    assert.equal(evalWin.refundAmount, 0);
+  });
+
+  it('rejects late claims when a winning line or trailing ball occurred in ever-drawn history', () => {
+    const card: Cartela = {
+      id: 1,
+      grid: [
+        [1, 16, 31, 46, 61],
+        [2, 17, 32, 47, 62],
+        [3, 18, 0, 48, 63],
+        [4, 19, 34, 49, 64],
+        [5, 20, 35, 50, 65],
+      ],
+    };
+
+    // Card won on 61, then manual ball 70 was called and undone. Trying to claim 61 must fail.
+    const currentCalled = [1, 16, 31, 46, 61];
+    const everCalledWithTrailing = [1, 16, 31, 46, 61, 70];
+    const trailingRes = checkCartelaWinnerWithClaimInfo(card, currentCalled, 'any_line', everCalledWithTrailing);
+    assert.equal(trailingRes.isWinner, false);
+    assert.equal(trailingRes.isLateClaim, true);
+    assert.equal(trailingRes.invalidClaimReason, 'missed_ball');
+
+    // Card won on 61, ball 16 undone, ball 70 drawn, ball 16 redrawn -> still missed ball 61!
+    const redrawnCalled = [1, 31, 46, 61, 70, 16];
+    const everRedrawn = [1, 16, 31, 46, 61, 70];
+    const redrawnRes = checkCartelaWinnerWithClaimInfo(card, redrawnCalled, 'any_line', everRedrawn);
+    assert.equal(redrawnRes.isWinner, false);
+    assert.equal(redrawnRes.isLateClaim, true);
+    assert.equal(redrawnRes.invalidClaimReason, 'missed_ball');
+
+    // Early typo ball 70 drawn & undone BEFORE card ever completed on 61 -> VALID winner!
+    const everEarlyTypo = [70, 1, 16, 31, 46, 61];
+    const validRes = checkCartelaWinnerWithClaimInfo(card, currentCalled, 'any_line', everEarlyTypo);
+    assert.equal(validRes.isWinner, true);
+    assert.equal(validRes.invalidClaimReason, null);
+    assert.equal(validRes.winningBallNumber, 61);
+  });
+});
+
+describe('Pre-Phase 2 — Salted PBKDF2 passwords, zero demo accounts & built-in key', () => {
+  it('hashes passwords with salted PBKDF2, rejects legacy unsalted hashes, and seeds zero users', async () => {
+    assert.equal(PBKDF2_ITERATIONS >= 100_000, true);
+    assert.equal(MIN_PASSWORD_LENGTH >= 8, true);
+
+    const h1 = await hashPassword('HallOwner!2026');
+    const h2 = await hashPassword('HallOwner!2026');
+    assert.match(h1, /^pbkdf2\$120000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+    assert.notEqual(h1, h2);
+    assert.equal(await verifyPassword('HallOwner!2026', h1), true);
+    assert.equal(await verifyPassword('wrong-password', h1), false);
+
+    // Reject legacy unsalted demo SHA-256 hash
+    const legacyHash = await sha256Hex('HB_PW|1234');
+    assert.equal(await verifyPassword('1234', legacyHash), false);
+
+    // ensureSeedUsers never seeds demo accounts (mock minimal localStorage in Node)
+    const store = new Map<string, string>();
+    const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+    (globalThis as { localStorage?: Storage }).localStorage = {
+      get length() { return store.size; },
+      clear: () => store.clear(),
+      getItem: (k: string) => store.get(k) ?? null,
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      removeItem: (k: string) => { store.delete(k); },
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    };
+    try {
+      const seededEmpty = await ensureSeedUsers();
+      assert.deepEqual(seededEmpty, []);
+
+      // Legacy bereket/client006 demo accounts with password "1234" are purged
+      store.set(
+        'hb_users_v1',
+        JSON.stringify([
+          { username: 'bereket', passwordHash: legacyHash, role: 'owner', displayName: 'B', balance: 0, unlockedCartelas: [] },
+          { username: 'client006', passwordHash: legacyHash, role: 'operator', displayName: 'C', balance: 0, unlockedCartelas: [] },
+          { username: 'realowner', passwordHash: h1, role: 'owner', displayName: 'R', balance: 0, unlockedCartelas: [] },
+        ]),
+      );
+      const cleaned = await ensureSeedUsers();
+      assert.deepEqual(cleaned.map((u) => u.username), ['realowner']);
+    } finally {
+      (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+    }
+  });
+
+  it('fails closed when no compile-time developer public key is bundled', async () => {
+    assert.equal(hasBuiltInDeveloperPublicKey(), false);
+    const res = await syncDeveloperPublicKey();
+    assert.deepEqual(res, { ok: false, fingerprint: null });
+  });
+
+  it('uses subpath-relative URLs for all 76 Arada audio clips in manifest.json', () => {
+    const manifestPath = path.resolve(process.cwd(), 'public/assets/audio/arada/manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      clips: Array<{ id: string; url: string }>;
+    };
+    assert.equal(manifest.clips.length, 76);
+    for (const clip of manifest.clips) {
+      assert.equal(clip.url.startsWith('/'), false, `Audio clip URL must be relative: ${clip.url}`);
+      assert.match(clip.url, /^assets\/audio\/arada\/.+\.mp3$/);
+    }
   });
 });

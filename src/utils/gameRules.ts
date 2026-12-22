@@ -1,4 +1,4 @@
-import { Cartela, GamePhase, UserRole, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import { BallCallEvent, Cartela, GamePhase, UserRole, WinPatternMode, WinnerCheckResult } from '../types/bingo';
 import { checkCartelaWinner } from './cartelaDeck';
 
 export const ROUNDING_RULE = 'floor_remainder_to_house' as const;
@@ -217,6 +217,7 @@ export function checkCartelaWinnerWithClaimInfo(
   card: Cartela,
   calledNumbers: number[],
   patternMode: WinPatternMode,
+  everCalledNumbers?: number[],
 ): WinnerCheckResult {
   const calledSet = new Set(calledNumbers);
   const res = checkCartelaWinner(card, calledSet, patternMode);
@@ -230,6 +231,32 @@ export function checkCartelaWinnerWithClaimInfo(
 
   const lastIndex = calledNumbers.length - 1;
   const lastBall = calledNumbers[lastIndex];
+
+  // Check every ball ever drawn (including undone ones) if provided, to prevent undo-dodging a late claim.
+  if (everCalledNumbers && everCalledNumbers.length > 0) {
+    const everProg = new Set<number>();
+    for (let i = 0; i < everCalledNumbers.length; i++) {
+      everProg.add(everCalledNumbers[i]);
+      if (i < 3) continue;
+      const everStep = checkCartelaWinner(card, everProg, patternMode);
+      if (everStep.isWinner) {
+        const everWinBall = everCalledNumbers[i];
+        const wasFollowedByAnotherBall = i < everCalledNumbers.length - 1;
+        if (everWinBall !== lastBall || wasFollowedByAnotherBall) {
+          return {
+            ...everStep,
+            isWinner: false,
+            matchedCount: res.matchedCount,
+            winningBallIndex: i,
+            winningBallNumber: everWinBall,
+            isLateClaim: true,
+            invalidClaimReason: 'missed_ball',
+          };
+        }
+        break;
+      }
+    }
+  }
 
   // Scan chronologically to find the earliest ball that completed a winning pattern on this card
   const progressive = new Set<number>();
@@ -275,17 +302,88 @@ export function checkCartelaWinnerWithClaimInfo(
   };
 }
 
+/** Collect every unique ball number ever drawn in a round, including undone calls */
+export function getAllEverDrawnNumbers(
+  callLog: BallCallEvent[],
+  currentCalledNumbers: number[] = [],
+): number[] {
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const ev of callLog) {
+    if (!seen.has(ev.num)) {
+      seen.add(ev.num);
+      out.push(ev.num);
+    }
+  }
+  for (const n of currentCalledNumbers) {
+    if (!seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/**
+ * Evaluate cancel fee refund using EVERY ball ever drawn (including undone balls)
+ * so undoing a ball can never reopen the <5-ball refund window or erase a prior winner.
+ */
+export function evaluateCancelRefundFromLog(
+  deductedFee: number,
+  activeCards: Cartela[],
+  callLog: BallCallEvent[],
+  currentCalledNumbers: number[],
+  patternMode: WinPatternMode,
+): {
+  refundAmount: number;
+  eligible: boolean;
+  reason: string;
+  rule: typeof CANCEL_REFUND_RULE;
+  everDrawnCount: number;
+  hasAnyEverWinner: boolean;
+} {
+  const everDrawn = getAllEverDrawnNumbers(callLog, currentCalledNumbers);
+  const everDrawnCount = Math.max(callLog.length, currentCalledNumbers.length, everDrawn.length);
+  const hasAnyEverWinner = hasAnyCardWonSoFar(activeCards, everDrawn, patternMode);
+  const base = calculateCancelRefund(deductedFee, everDrawnCount, hasAnyEverWinner);
+  return {
+    ...base,
+    everDrawnCount,
+    hasAnyEverWinner,
+  };
+}
+
+/**
+ * Undo is strictly limited to correcting the most recent MANUAL ball call by the owner.
+ * Auto/CSPRNG-drawn balls cannot be undone.
+ */
+export function canUndoLastBallEvent(
+  role: UserRole,
+  calledNumbers: number[],
+  callLog: BallCallEvent[],
+): boolean {
+  if (!isOwnerRole(role) || calledNumbers.length === 0) return false;
+  const lastBall = calledNumbers[calledNumbers.length - 1];
+  for (let i = callLog.length - 1; i >= 0; i--) {
+    const ev = callLog[i];
+    if (ev.undone) continue;
+    return ev.num === lastBall && ev.source === 'manual';
+  }
+  return false;
+}
+
 /** Return only valid winners that completed on the exact same last ball called */
 export function findValidWinnersOnLastBall(
   cards: Cartela[],
   calledNumbers: number[],
   patternMode: WinPatternMode,
+  everCalledNumbers?: number[],
 ): WinnerCheckResult[] {
   if (calledNumbers.length === 0 || cards.length === 0) return [];
   const lastIndex = calledNumbers.length - 1;
   const winners: WinnerCheckResult[] = [];
   for (const card of cards) {
-    const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
+    const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode, everCalledNumbers);
     if (res.isWinner && res.winningBallIndex === lastIndex) {
       winners.push(res);
     }

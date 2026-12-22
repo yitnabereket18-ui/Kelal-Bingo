@@ -2,13 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, Search, Star, Trophy, Users, X } from 'lucide-react';
 import { BINGO_LETTERS } from '../data/constants';
 import { Cartela, WinPatternMode, WinnerCheckResult } from '../types/bingo';
-import { calculateWinnerPayouts, checkCartelaWinnerWithClaimInfo } from '../utils/gameRules';
+import { checkCartelaWinnerWithClaimInfo, calculateWinnerPayouts } from '../utils/gameRules';
+import { getBlockedCardReason, isCardBlocked } from '../utils/cartelaDeck';
 import { ConfettiBurst } from './ConfettiBurst';
 
 interface WinnerCheckerModalProps {
   open: boolean;
   activeCards: Cartela[];
   calledNumbers: number[];
+  everCalledNumbers?: number[];
   patternMode: WinPatternMode;
   winnerPayout: number;
   liveWinners: WinnerCheckResult[];
@@ -27,6 +29,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   open,
   activeCards,
   calledNumbers,
+  everCalledNumbers,
   patternMode,
   winnerPayout,
   liveWinners,
@@ -66,9 +69,16 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
       setSelectedWinIds(liveIds.length > 0 ? liveIds : initialCardId ? [initialCardId] : []);
       if (initialCardId) {
         setInputId(String(initialCardId));
+        if (isCardBlocked(initialCardId)) {
+          setResult(null);
+          setError(
+            `Blocked — Misprinted PDF: ${getBlockedCardReason(initialCardId) ?? `Cartela #${initialCardId} is blocked until reprinted.`}`,
+          );
+          return;
+        }
         const card = activeCards.find((c) => c.id === initialCardId);
         if (card) {
-          const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
+          const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode, everCalledNumbers);
           setResult(r);
           onCheckAnnounce(r);
           if (r.isWinner && !liveIds.includes(r.cardId)) {
@@ -91,13 +101,21 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   const runCheck = (targetId: number) => {
     setError(null);
+    if (isCardBlocked(targetId)) {
+      setResult(null);
+      setInputId(String(targetId));
+      setError(
+        `Blocked — Misprinted PDF: ${getBlockedCardReason(targetId) ?? `Cartela #${targetId} is blocked until reprinted.`}`,
+      );
+      return;
+    }
     const card = activeCards.find((c) => c.id === targetId);
     if (!card) {
       setResult(null);
       setError(`Cartela #${targetId} is not in this round's active list.`);
       return;
     }
-    const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
+    const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode, everCalledNumbers);
     setInputId(String(targetId));
     setResult(r);
     if (r.isWinner) {

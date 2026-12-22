@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Radio, RotateCcw, Star, Trophy, WifiOff } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Radio, RotateCcw, Star, Trophy, WifiOff } from 'lucide-react';
 import {
   AMHARIC_NUMBERS,
   ARADA_NICKNAMES,
@@ -9,7 +9,12 @@ import {
   getLetterForNumber,
 } from '../data/constants';
 import { Cartela, GamePhase, WinPatternMode } from '../types/bingo';
-import { checkCartelaWinner, getDefaultDeck } from '../utils/cartelaDeck';
+import {
+  checkCartelaWinner,
+  getBlockedCardReason,
+  getDefaultDeck,
+  isCardBlocked,
+} from '../utils/cartelaDeck';
 import { decodeCartelaGrid, PhoneRoute } from '../utils/qrLinks';
 import { ConfettiBurst } from './ConfettiBurst';
 
@@ -187,6 +192,20 @@ export const SpectatorPhoneView: React.FC<SpectatorPhoneViewProps> = ({
       </header>
 
       <main className="mx-auto w-full max-w-2xl space-y-4 p-4 pb-10">
+        {route.kind === 'card' && isCardBlocked(route.cardId) && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-red-500/60 bg-red-600/20 px-4 py-3 text-xs font-bold text-red-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <div>
+              <div className="text-sm font-extrabold text-red-100">
+                Cartela #{route.cardId} is Blocked Until Reprinted
+              </div>
+              <p className="mt-0.5 font-normal text-red-200/90">
+                {getBlockedCardReason(route.cardId)} Do not use this card for live rounds.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Sync status line (only when roomCode present) */}
         {roomCode && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2 text-xs">

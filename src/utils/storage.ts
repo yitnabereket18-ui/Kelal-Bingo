@@ -43,43 +43,115 @@ function writeJSON<T>(key: string, value: T) {
   }
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  return sha256Hex(`HB_PW|${password}`);
+export const PBKDF2_ITERATIONS = 120_000;
+export const MIN_PASSWORD_LENGTH = 8;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
-/** Seed default offline accounts on first launch so app is immediately usable */
+function hexToBytes(hex: string): Uint8Array | null {
+  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function constantTimeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Hash a password using salted, slow PBKDF2-SHA256 (Web Crypto API).
+ * Format: pbkdf2$<iterations>$<saltHex>$<derivedHex>
+ */
+export async function hashPassword(password: string): Promise<string> {
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle || !globalThis.crypto.getRandomValues) {
+    throw new Error('Secure Web Crypto API is required for password hashing.');
+  }
+  const salt = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(salt);
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const derived = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(derived))}`;
+}
+
+/** Verify a password against a salted PBKDF2 hash (rejects legacy unsalted demo hashes) */
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  if (!password || !storedHash) return false;
+  if (storedHash.startsWith('pbkdf2$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = Number(parts[1]);
+    const salt = hexToBytes(parts[2]);
+    const expectedHex = parts[3].toLowerCase();
+    if (!Number.isInteger(iterations) || iterations < 10_000 || !salt || !expectedHex) return false;
+    if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) return false;
+    const keyMaterial = await globalThis.crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits'],
+    );
+    const derived = await globalThis.crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: salt as BufferSource,
+        iterations,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256,
+    );
+    return constantTimeEqualHex(bytesToHex(new Uint8Array(derived)), expectedHex);
+  }
+  return false;
+}
+
+/**
+ * No demo accounts are ever seeded. On first run an empty array is returned
+ * so LoginScreen enforces creating a new owner account and password.
+ * Any legacy seeded accounts using the old unsalted hash of "1234" are purged.
+ */
 export async function ensureSeedUsers(): Promise<UserAccount[]> {
   const existing = readJSON<UserAccount[]>(KEYS.users, []);
-  if (existing.length > 0) return existing;
-
-  const all200 = Array.from({ length: 200 }, (_, i) => i + 1);
-  const starter50 = Array.from({ length: 50 }, (_, i) => i + 1);
-  const now = new Date().toISOString();
-
-  const seeded: UserAccount[] = [
-    {
-      username: 'bereket',
-      passwordHash: await hashPassword('1234'),
-      displayName: 'Bereket Hall',
-      role: 'owner',
-      balance: 20000,
-      unlockedCartelas: all200,
-      createdAt: now,
-      active: true,
-    },
-    {
-      username: 'client006',
-      passwordHash: await hashPassword('1234'),
-      displayName: 'Client 006',
-      role: 'player',
-      balance: 500,
-      unlockedCartelas: starter50,
-      createdAt: now,
-      active: true,
-    },
-  ];
-  writeJSON(KEYS.users, seeded);
-  return seeded;
+  if (existing.length === 0) return [];
+  const legacyDemoHash = await sha256Hex('HB_PW|1234');
+  const cleaned = existing.filter((u) => {
+    const isDemoCred =
+      (u.username.toLowerCase() === 'bereket' || u.username.toLowerCase() === 'client006') &&
+      u.passwordHash === legacyDemoHash;
+    return !isDemoCred;
+  });
+  if (cleaned.length !== existing.length) {
+    writeJSON(KEYS.users, cleaned);
+  }
+  return cleaned;
 }
 
 export function loadUsers(): UserAccount[] {

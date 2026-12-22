@@ -10,6 +10,7 @@ import {
   WifiOff,
   AlertTriangle,
 } from 'lucide-react';
+import { ARADA_CLIP_MANIFEST_URL } from '../data/constants';
 import { countCachedTtsClips, listCustomClipKeys } from '../utils/audioEngine';
 import { getCachedKeyFingerprint, syncDeveloperPublicKey } from '../utils/packageCrypto';
 
@@ -157,10 +158,11 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
       // 2. Offline Audio Clips inspection
       let aradaClipCount = 0;
       try {
-        const res = await fetch('/assets/audio/arada/manifest.json', { cache: 'default' });
+        const res = await fetch(ARADA_CLIP_MANIFEST_URL, { cache: 'default' });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data)) aradaClipCount = data.length;
+          else if (Array.isArray(data?.clips)) aradaClipCount = data.clips.length;
           else if (data && typeof data === 'object') aradaClipCount = Object.keys(data).length;
         }
       } catch {

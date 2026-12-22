@@ -704,7 +704,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                       type="button"
                       onClick={onUndoLastBall}
                       className="inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
-                      title="Undo last ball (logged)"
+                      title="Undo last manual ball (logged)"
                     >
                       Undo
                     </button>
