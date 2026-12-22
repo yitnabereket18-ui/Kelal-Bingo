@@ -54,20 +54,43 @@ export interface DeckValidationReport {
   issues: DeckValidationIssue[];
 }
 
+export type UserRole = 'owner' | 'operator' | 'player';
+
 export interface UserAccount {
   username: string;
   passwordHash: string;
   displayName: string;
-  role: 'operator' | 'player';
+  role: UserRole;
   balance: number;
   unlockedCartelas: number[];
   createdAt: string;
   active: boolean;
 }
 
+export interface BallCallEvent {
+  num: number;
+  seq: number;
+  source: 'auto' | 'manual';
+  calledAt: string;
+  calledBy: string;
+  undone?: boolean;
+  undoneAt?: string;
+  undoneBy?: string;
+}
+
+export interface RoundAuditEvent {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: 'round_started' | 'manual_call' | 'undo_ball' | 'round_cancelled' | 'round_completed';
+  detail: string;
+  ball?: number;
+}
+
 export interface RoundRecord {
   id: string;
   roundNumber: number;
+  status?: 'completed' | 'cancelled';
   timestamp: string; // ISO
   dateKey: string; // YYYY-MM-DD
   stakePerCard: number;
@@ -77,11 +100,25 @@ export interface RoundRecord {
   houseIncome: number;
   winnerPayout: number;
   winningCardId: number;
+  winningCardIds?: number[];
+  payoutMode?: 'single' | 'split';
+  payoutPerWinner?: number;
+  roundingRemainder?: number;
+  roundingRule?: 'floor_remainder_to_house';
+  lateClaimRule?: 'valid_any_called_ball';
   winningPattern: string;
   patternMode: WinPatternMode;
   ballsCalled: number;
   calledNumbers?: number[];
   operatorUsername: string;
+  cancelReason?: string;
+  refundedFee?: number;
+  cancelledBy?: string;
+  shuffleCommitHash?: string;
+  shuffleNonce?: string;
+  revealedOrder?: number[];
+  callLog?: BallCallEvent[];
+  auditLog?: RoundAuditEvent[];
 }
 
 export interface SessionStats {
@@ -197,6 +234,7 @@ export interface AppSettings {
   hallName: string;
   autoAlertOnWin: boolean;
   autoPauseOnWin: boolean;
+  manualCallingEnabled: boolean;
 }
 
 export interface WinnerCheckResult {
@@ -206,6 +244,9 @@ export interface WinnerCheckResult {
   winningCells: Array<[number, number]>; // [row, col]
   matchedCount: number;
   missingForClosestLine: number;
+  winningBallIndex?: number;
+  winningBallNumber?: number;
+  isLateClaim?: boolean;
 }
 
 export interface ActiveGameSnapshot {
@@ -220,6 +261,12 @@ export interface ActiveGameSnapshot {
   autoPlayEnabled: boolean;
   startedAt: string | null;
   lastCheck: WinnerCheckResult | null;
+  deductedFee?: number;
+  shuffleCommitHash?: string;
+  shuffleNonce?: string;
+  fullShuffledOrder?: number[];
+  callLog?: BallCallEvent[];
+  auditLog?: RoundAuditEvent[];
 }
 
 export interface ToastMessage {

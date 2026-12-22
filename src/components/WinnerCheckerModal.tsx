@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Search, Star, Trophy, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Search, Star, Trophy, Users, X } from 'lucide-react';
 import { BINGO_LETTERS } from '../data/constants';
 import { Cartela, WinPatternMode, WinnerCheckResult } from '../types/bingo';
-import { checkCartelaWinner } from '../utils/cartelaDeck';
+import { calculateWinnerPayouts, checkCartelaWinnerWithClaimInfo } from '../utils/gameRules';
 import { ConfettiBurst } from './ConfettiBurst';
 
 interface WinnerCheckerModalProps {
@@ -10,11 +10,17 @@ interface WinnerCheckerModalProps {
   activeCards: Cartela[];
   calledNumbers: number[];
   patternMode: WinPatternMode;
+  winnerPayout: number;
+  liveWinners: WinnerCheckResult[];
   initialCardId?: number | null;
   gameStatusLabel: string;
   onClose: () => void;
   onCheckAnnounce: (result: WinnerCheckResult) => void;
-  onAcceptWinner: (result: WinnerCheckResult) => void;
+  onAcceptWinner: (
+    winners: WinnerCheckResult[],
+    payoutMode: 'single' | 'split',
+    payoutPerWinner: number,
+  ) => void;
 }
 
 export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
@@ -22,6 +28,8 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   activeCards,
   calledNumbers,
   patternMode,
+  winnerPayout,
+  liveWinners,
   initialCardId,
   gameStatusLabel,
   onClose,
@@ -31,19 +39,32 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   const [inputId, setInputId] = useState('');
   const [result, setResult] = useState<WinnerCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [payoutMode, setPayoutMode] = useState<'single' | 'split'>('split');
+  const [selectedWinIds, setSelectedWinIds] = useState<number[]>([]);
 
-  const calledSet = useMemo(() => new Set(calledNumbers), [calledNumbers]);
+  // All unique winning cards known for this round (live auto-detected + currently verified card)
+  const availableWinners = useMemo(() => {
+    const map = new Map<number, WinnerCheckResult>();
+    for (const w of liveWinners) map.set(w.cardId, w);
+    if (result?.isWinner) map.set(result.cardId, result);
+    return Array.from(map.values()).sort((a, b) => a.cardId - b.cardId);
+  }, [liveWinners, result]);
 
   React.useEffect(() => {
     if (open) {
       setError(null);
+      const liveIds = liveWinners.map((w) => w.cardId);
+      setSelectedWinIds(liveIds.length > 0 ? liveIds : initialCardId ? [initialCardId] : []);
       if (initialCardId) {
         setInputId(String(initialCardId));
         const card = activeCards.find((c) => c.id === initialCardId);
         if (card) {
-          const r = checkCartelaWinner(card, calledSet, patternMode);
+          const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
           setResult(r);
           onCheckAnnounce(r);
+          if (r.isWinner && !liveIds.includes(r.cardId)) {
+            setSelectedWinIds([...liveIds, r.cardId]);
+          }
         } else {
           setResult(null);
         }
@@ -57,6 +78,8 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   if (!open) return null;
 
+  const calledSet = new Set(calledNumbers);
+
   const runCheck = (targetId: number) => {
     setError(null);
     const card = activeCards.find((c) => c.id === targetId);
@@ -65,9 +88,12 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
       setError(`Cartela #${targetId} is not in this round's active list.`);
       return;
     }
-    const r = checkCartelaWinner(card, calledSet, patternMode);
+    const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
     setInputId(String(targetId));
     setResult(r);
+    if (r.isWinner) {
+      setSelectedWinIds((prev) => (prev.includes(r.cardId) ? prev : [...prev, r.cardId]));
+    }
     onCheckAnnounce(r);
   };
 
@@ -83,33 +109,64 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   const checkedCard = result ? activeCards.find((c) => c.id === result.cardId) : null;
   const winCellSet = new Set(result?.winningCells.map(([r, c]) => `${r}-${c}`) ?? []);
-
   const winBurstKey = result?.isWinner ? `${result.cardId}-${calledNumbers.length}-${open}` : false;
 
+  // Owner-confirmed rule: simultaneous ties split evenly across all winning cards.
+  const hasMultipleTiedWinners = availableWinners.length > 1;
+  const chosenWinners = hasMultipleTiedWinners
+    ? availableWinners
+    : availableWinners.length > 0
+      ? availableWinners
+      : result?.isWinner
+        ? [result]
+        : [];
+  const payoutCalc = calculateWinnerPayouts(winnerPayout, chosenWinners.length);
+  const effectiveMode: 'single' | 'split' = payoutCalc.payoutMode;
+  const payoutPerWinner = payoutCalc.payoutPerWinner;
+  const remainder = payoutCalc.remainderToHouse;
+  void payoutMode;
+  void setPayoutMode;
+  void selectedWinIds;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <ConfettiBurst triggerKey={winBurstKey} />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
-          <div>
-            <h2 className="text-lg font-extrabold">Winner Checker</h2>
-            <p className="text-xs text-[var(--fg-muted)]">
-              Active cartelas: <strong className="font-mono-num">{activeCards.length}</strong> · Status:{' '}
-              <strong>{gameStatusLabel}</strong>
-            </p>
+      <div className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        {/* Always-visible Sticky Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-1.5 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+              aria-label="Back"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-extrabold leading-tight">Winner Checker</h2>
+              <p className="truncate text-xs text-[var(--fg-muted)]">
+                Prize Pool: <strong className="font-mono-num text-amber-600 dark:text-amber-400">{winnerPayout.toLocaleString()} ብር</strong> · Active:{' '}
+                <strong className="font-mono-num">{activeCards.length}</strong> · <strong>{gameStatusLabel}</strong>
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+            className="shrink-0 rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Fast Input Check */}
           <form onSubmit={handleSubmit} className="flex gap-2">
             <div className="relative flex-1">
@@ -132,25 +189,73 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
             </button>
           </form>
 
+          {/* Multiple Winning Cards — Mandatory Equal Split Rule */}
+          {availableWinners.length > 1 && (
+            <div className="rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                  <Users className="h-4 w-4" />
+                  {availableWinners.length} Winning Cartelas Detected — Even Split
+                </div>
+                <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                  Floor / remainder to house
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {availableWinners.map((w) => (
+                  <button
+                    key={w.cardId}
+                    type="button"
+                    onClick={() => runCheck(w.cardId)}
+                    className="font-mono-num inline-flex items-center gap-1.5 rounded-lg border border-emerald-500 bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                    #{w.cardId}
+                    {w.isLateClaim && w.winningBallNumber ? (
+                      <span className="text-[10px] text-amber-200">(ball {w.winningBallNumber})</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+
+              <div className="text-xs font-semibold text-[var(--fg)]">
+                Split evenly across <strong className="font-mono-num">{chosenWinners.length}</strong> tied cards:{' '}
+                <strong className="font-mono-num text-emerald-600 dark:text-emerald-400">
+                  {payoutPerWinner.toLocaleString()} ብር each
+                </strong>
+                {remainder > 0 ? ` (+${remainder} ብር rounding remainder to house)` : ''}
+              </div>
+              <p className="text-[11px] text-[var(--fg-muted)]">
+                Owner rule: all valid tied winners split the prize pot evenly; late claims on already-called balls remain valid.
+              </p>
+            </div>
+          )}
+
           {/* Quick-tap active cartela buttons */}
           {activeCards.length <= 24 && (
             <div>
               <div className="mb-1.5 text-[11px] font-semibold text-[var(--fg-muted)]">Quick select</div>
               <div className="flex flex-wrap gap-1.5">
-                {activeCards.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => runCheck(c.id)}
-                    className={`font-mono-num rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                      result?.cardId === c.id
-                        ? 'border-amber-500 bg-amber-500 text-slate-950'
-                        : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
-                    }`}
-                  >
-                    #{c.id}
-                  </button>
-                ))}
+                {activeCards.map((c) => {
+                  const isLiveWin = liveWinners.some((w) => w.cardId === c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => runCheck(c.id)}
+                      className={`font-mono-num rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                        result?.cardId === c.id
+                          ? 'border-amber-500 bg-amber-500 text-slate-950'
+                          : isLiveWin
+                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
+                      }`}
+                    >
+                      #{c.id}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -188,7 +293,11 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                     </div>
                     <div className="text-xs text-[var(--fg-muted)]">
                       {result.isWinner
-                        ? `${result.patternName} — ይህ ካርቴላ አሸንፏል`
+                        ? `${result.patternName} — ይህ ካርቴላ አሸንፏል${
+                            result.isLateClaim && result.winningBallNumber
+                              ? ` · Late claim (completed on ball ${result.winningBallNumber}, valid)`
+                              : ''
+                          }`
                         : `This cartela has not won yet (${result.missingForClosestLine} away from line) — ይህ ካርቴላ አላሸነፈም`}
                     </div>
                   </div>
@@ -232,28 +341,49 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                   )}
                 </div>
               </div>
-
-              {/* Action buttons */}
-              <div className="mt-5 flex flex-wrap justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Continue Game
-                </button>
-                {result.isWinner && (
-                  <button
-                    type="button"
-                    onClick={() => onAcceptWinner(result)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Good Bingo! End Round
-                  </button>
-                )}
-              </div>
             </div>
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border)] px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            Continue Game
+          </button>
+          {(result?.isWinner || chosenWinners.length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                const finalWinners =
+                  effectiveMode === 'split'
+                    ? chosenWinners
+                    : [
+                        result?.isWinner
+                          ? result
+                          : chosenWinners[0] ?? availableWinners[0],
+                      ].filter(Boolean);
+                if (finalWinners.length === 0) return;
+                const per =
+                  finalWinners.length > 1
+                    ? Math.floor(winnerPayout / finalWinners.length)
+                    : winnerPayout;
+                onAcceptWinner(
+                  finalWinners,
+                  finalWinners.length > 1 ? 'split' : 'single',
+                  per,
+                );
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {effectiveMode === 'split'
+                ? `Split & End Round (${chosenWinners.length} Winners)`
+                : 'Good Bingo! End Round'}
+            </button>
           )}
         </div>
       </div>

@@ -1,0 +1,247 @@
+import { Cartela, GamePhase, UserRole, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import { checkCartelaWinner } from './cartelaDeck';
+
+export const ROUNDING_RULE = 'floor_remainder_to_house' as const;
+export const LATE_CLAIM_RULE = 'valid_any_called_ball' as const;
+export const CANCEL_REFUND_RULE = 'full_house_fee_refund' as const;
+
+/**
+ * Unbiased cryptographic integer in [0, maxExclusive) using crypto.getRandomValues
+ * with rejection sampling to eliminate modulo bias.
+ */
+export function cryptoRandomInt(maxExclusive: number): number {
+  if (!Number.isInteger(maxExclusive) || maxExclusive <= 0) {
+    throw new Error(`maxExclusive must be a positive integer, got ${maxExclusive}`);
+  }
+  if (typeof globalThis.crypto === 'undefined' || typeof globalThis.crypto.getRandomValues !== 'function') {
+    throw new Error('Cryptographic random generator (crypto.getRandomValues) is unavailable.');
+  }
+  if (maxExclusive === 1) return 0;
+
+  const range = 0x1_0000_0000; // 2^32
+  const limit = range - (range % maxExclusive);
+  const buf = new Uint32Array(1);
+  let value: number;
+  do {
+    globalThis.crypto.getRandomValues(buf);
+    value = buf[0];
+  } while (value >= limit);
+  return value % maxExclusive;
+}
+
+/** Cryptographically unbiased Fisher-Yates shuffle */
+export function cryptoShuffleNumbers(list: number[]): number[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/** Generate a 128-bit random hex nonce for commit-reveal shuffle hashing */
+export function generateShuffleNonce(): string {
+  if (typeof globalThis.crypto === 'undefined' || typeof globalThis.crypto.getRandomValues !== 'function') {
+    throw new Error('Cryptographic random generator (crypto.getRandomValues) is unavailable.');
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** Canonical pre-round commit payload hashed with SHA-256 */
+export function buildShuffleCommitPayload(order: number[], nonce: string): string {
+  return `KELAL_SHUFFLE_V1|${nonce}|${order.join(',')}`;
+}
+
+/** Compute SHA-256 hex digest of the shuffled 75-ball order + nonce */
+export async function computeShuffleCommitHash(order: number[], nonce: string): Promise<string> {
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+    throw new Error('Web Crypto SHA-256 (crypto.subtle) is unavailable.');
+  }
+  const payload = buildShuffleCommitPayload(order, nonce);
+  const data = new TextEncoder().encode(payload);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** Verify that a revealed ball order and nonce match the pre-round SHA-256 commitment */
+export async function verifyShuffleCommit(
+  order: number[],
+  nonce: string,
+  expectedHashHex: string,
+): Promise<boolean> {
+  if (!Array.isArray(order) || order.length !== 75) return false;
+  const unique = new Set(order);
+  if (unique.size !== 75) return false;
+  for (const n of order) {
+    if (!Number.isInteger(n) || n < 1 || n > 75) return false;
+  }
+  if (!nonce || !expectedHashHex) return false;
+  const computed = await computeShuffleCommitHash(order, nonce);
+  return computed.toLowerCase() === expectedHashHex.toLowerCase();
+}
+
+export interface RoundEconomics {
+  totalPot: number;
+  houseIncome: number;
+  winnerPayout: number;
+}
+
+/** Exact integer round pot/fee/prize calculation */
+export function calculateRoundEconomics(
+  stakePerCard: number,
+  cardCount: number,
+  deductionPercent: number,
+): RoundEconomics {
+  const safeStake = Math.max(0, Math.round(stakePerCard));
+  const safeCards = Math.max(0, Math.round(cardCount));
+  const safePct = Math.max(0, Math.min(100, deductionPercent));
+  const totalPot = safeStake * safeCards;
+  const houseIncome = Math.round((totalPot * safePct) / 100);
+  const winnerPayout = Math.max(0, totalPot - houseIncome);
+  return { totalPot, houseIncome, winnerPayout };
+}
+
+export interface SplitPayoutResult {
+  payoutMode: 'single' | 'split';
+  winnerCount: number;
+  payoutPerWinner: number;
+  totalPaidOut: number;
+  remainderToHouse: number;
+  roundingRule: typeof ROUNDING_RULE;
+}
+
+/**
+ * Owner-confirmed split rule:
+ * - Multiple simultaneous winners split the prize pool evenly.
+ * - Fractional birr are floored per winner; the remainder stays with the house.
+ */
+export function calculateWinnerPayouts(
+  winnerPayout: number,
+  winnerCount: number,
+): SplitPayoutResult {
+  const safePool = Math.max(0, Math.floor(winnerPayout));
+  const safeCount = Math.max(0, Math.floor(winnerCount));
+  if (safeCount === 0) {
+    return {
+      payoutMode: 'single',
+      winnerCount: 0,
+      payoutPerWinner: 0,
+      totalPaidOut: 0,
+      remainderToHouse: safePool,
+      roundingRule: ROUNDING_RULE,
+    };
+  }
+  if (safeCount === 1) {
+    return {
+      payoutMode: 'single',
+      winnerCount: 1,
+      payoutPerWinner: safePool,
+      totalPaidOut: safePool,
+      remainderToHouse: 0,
+      roundingRule: ROUNDING_RULE,
+    };
+  }
+  const payoutPerWinner = Math.floor(safePool / safeCount);
+  const totalPaidOut = payoutPerWinner * safeCount;
+  const remainderToHouse = Math.max(0, safePool - totalPaidOut);
+  return {
+    payoutMode: 'split',
+    winnerCount: safeCount,
+    payoutPerWinner,
+    totalPaidOut,
+    remainderToHouse,
+    roundingRule: ROUNDING_RULE,
+  };
+}
+
+/** Owner-confirmed cancellation refund rule: refund 100% of the deducted house fee */
+export function calculateCancelRefund(deductedFee: number): {
+  refundAmount: number;
+  rule: typeof CANCEL_REFUND_RULE;
+} {
+  return {
+    refundAmount: Math.max(0, Math.round(deductedFee)),
+    rule: CANCEL_REFUND_RULE,
+  };
+}
+
+/** Check a cartela and record the earliest winning ball index/number (for late-claim transparency) */
+export function checkCartelaWinnerWithClaimInfo(
+  card: Cartela,
+  calledNumbers: number[],
+  patternMode: WinPatternMode,
+): WinnerCheckResult {
+  const calledSet = new Set(calledNumbers);
+  const res = checkCartelaWinner(card, calledSet, patternMode);
+  if (!res.isWinner || calledNumbers.length === 0) return res;
+
+  // Walk backwards or binary search / scan from start to find first ball completing a win
+  const progressive = new Set<number>();
+  for (let i = 0; i < calledNumbers.length; i++) {
+    progressive.add(calledNumbers[i]);
+    if (i < 3) continue; // Minimum 4 balls needed (e.g. 4 corners or line using FREE)
+    if (checkCartelaWinner(card, progressive, patternMode).isWinner) {
+      return {
+        ...res,
+        winningBallIndex: i,
+        winningBallNumber: calledNumbers[i],
+        isLateClaim: i < calledNumbers.length - 1,
+      };
+    }
+  }
+  return {
+    ...res,
+    winningBallIndex: calledNumbers.length - 1,
+    winningBallNumber: calledNumbers[calledNumbers.length - 1],
+    isLateClaim: false,
+  };
+}
+
+/** Validate a non-empty cancellation reason */
+export function validateCancelReason(raw: string): { ok: true; reason: string } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3) {
+    return { ok: false, error: 'Please enter a short reason (at least 3 characters) to cancel the round.' };
+  }
+  return { ok: true, reason: trimmed.slice(0, 200) };
+}
+
+// ---------------------------------------------------------------------------
+// Role & Active-Round Lock Enforcement
+// ---------------------------------------------------------------------------
+
+export function isRoundActivePhase(phase: GamePhase): boolean {
+  return phase === 'SHUFFLING' || phase === 'RUNNING' || phase === 'PAUSED' || phase === 'WINNER_SHOWN';
+}
+
+export function isOwnerRole(role: UserRole): boolean {
+  return role === 'owner';
+}
+
+export function canOperateCaller(role: UserRole): boolean {
+  return role === 'owner' || role === 'operator';
+}
+
+export function canEditDeckOrRules(role: UserRole, phase: GamePhase): boolean {
+  return isOwnerRole(role) && !isRoundActivePhase(phase);
+}
+
+export function canToggleManualCalling(role: UserRole, phase: GamePhase): boolean {
+  return isOwnerRole(role) && !isRoundActivePhase(phase);
+}
+
+export function canChangeCartelasOrStake(role: UserRole, phase: GamePhase): boolean {
+  return canOperateCaller(role) && !isRoundActivePhase(phase);
+}
+
+export function canManualCallBall(role: UserRole, manualCallingEnabled: boolean, phase: GamePhase): boolean {
+  return isOwnerRole(role) && manualCallingEnabled && (phase === 'RUNNING' || phase === 'PAUSED');
+}

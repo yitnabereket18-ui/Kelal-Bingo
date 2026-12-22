@@ -61,7 +61,7 @@ export async function ensureSeedUsers(): Promise<UserAccount[]> {
       username: 'bereket',
       passwordHash: await hashPassword('1234'),
       displayName: 'Bereket Hall',
-      role: 'operator',
+      role: 'owner',
       balance: 20000,
       unlockedCartelas: all200,
       createdAt: now,
@@ -83,7 +83,16 @@ export async function ensureSeedUsers(): Promise<UserAccount[]> {
 }
 
 export function loadUsers(): UserAccount[] {
-  return readJSON<UserAccount[]>(KEYS.users, []);
+  const users = readJSON<UserAccount[]>(KEYS.users, []);
+  if (users.length > 0 && !users.some((u) => u.role === 'owner')) {
+    const firstOp = users.find((u) => u.role === 'operator');
+    if (firstOp) {
+      const migrated = users.map((u) => (u.username === firstOp.username ? { ...u, role: 'owner' as const } : u));
+      writeJSON(KEYS.users, migrated);
+      return migrated;
+    }
+  }
+  return users;
 }
 
 export function saveUsers(users: UserAccount[]) {
@@ -111,6 +120,9 @@ export function loadSettings(): AppSettings {
   const merged = { ...DEFAULT_SETTINGS, ...readJSON<Partial<AppSettings>>(KEYS.settings, {}) };
   if ((merged.voicePack as string) === 'female_am') {
     merged.voicePack = 'custom_clips';
+  }
+  if (typeof merged.manualCallingEnabled !== 'boolean') {
+    merged.manualCallingEnabled = false;
   }
   return merged;
 }
@@ -216,7 +228,7 @@ export function getOrCreateHallId(): string {
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(bytes);
   } else {
-    for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+    throw new Error('Cryptographic random generator is unavailable in this browser.');
   }
   let raw = '';
   for (let i = 0; i < 8; i++) raw += alphabet[bytes[i] % alphabet.length];

@@ -1,18 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Download, Trash2 } from 'lucide-react';
+import { Calendar, Download, ShieldCheck, Trash2 } from 'lucide-react';
 import { RoundRecord } from '../types/bingo';
 import { downloadTextFile } from '../utils/packageCrypto';
 import { getTodayDateKey } from '../utils/storage';
+import { ShuffleProofModal } from './RoundActionModals';
 
 interface ReportsViewProps {
   rounds: RoundRecord[];
+  canClearRounds: boolean;
   onClearRounds: () => void;
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds }) => {
+export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds, onClearRounds }) => {
   const [dateFilter, setDateFilter] = useState<'today' | 'all' | 'custom'>('all');
   const [customDate, setCustomDate] = useState(getTodayDateKey());
   const [confirmClear, setConfirmClear] = useState(false);
+  const [proofRound, setProofRound] = useState<RoundRecord | null>(null);
 
   const filtered = useMemo(() => {
     const today = getTodayDateKey();
@@ -24,13 +27,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
   const stats = useMemo(() => {
     return filtered.reduce(
       (acc, r) => {
+        if (r.status === 'cancelled') {
+          acc.cancelled += 1;
+          acc.refunded += r.refundedFee ?? 0;
+          return acc;
+        }
         acc.rounds += 1;
         acc.pot += r.totalPot;
         acc.payout += r.winnerPayout;
         acc.income += r.houseIncome;
         return acc;
       },
-      { rounds: 0, pot: 0, payout: 0, income: 0 },
+      { rounds: 0, cancelled: 0, refunded: 0, pot: 0, payout: 0, income: 0 },
     );
   }, [filtered]);
 
@@ -53,9 +61,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
       'Winner Payout (ETB)',
       'House Income (ETB)',
       'Balls Called',
+      'Status',
+      'Cancel Reason',
+      'Refunded Fee (ETB)',
+      'Shuffle Commit Hash',
     ];
     const rows = filtered.map((r) => {
       const dt = new Date(r.timestamp);
+      const isCancelled = r.status === 'cancelled';
       return [
         r.roundNumber,
         r.dateKey,
@@ -64,11 +77,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
         r.playerCount,
         r.totalPot,
         r.deductionPercent,
-        r.winningCardId,
-        `"${r.winningPattern}"`,
-        r.winnerPayout,
-        r.houseIncome,
+        isCancelled
+          ? '—'
+          : r.winningCardIds && r.winningCardIds.length > 1
+            ? `"${r.winningCardIds.map((id) => `#${id}`).join(' ')}"`
+            : r.winningCardId,
+        `"${isCancelled ? 'Cancelled' : r.winningPattern}${!isCancelled && r.payoutMode === 'split' ? ' (split)' : ''}"`,
+        isCancelled ? 0 : r.winnerPayout,
+        isCancelled ? 0 : r.houseIncome,
         r.ballsCalled,
+        isCancelled ? 'cancelled' : 'completed',
+        `"${(r.cancelReason ?? '').replace(/"/g, '""')}"`,
+        isCancelled ? r.refundedFee ?? 0 : 0,
+        r.shuffleCommitHash ?? '',
       ].join(',');
     });
     downloadTextFile(`happy-bingo-report-${customDate}.csv`, [header.join(','), ...rows].join('\n'), 'text/csv');
@@ -216,26 +237,63 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {filtered.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/40">
-                    <td className="font-mono-num px-5 py-3 font-bold">#{r.roundNumber}</td>
-                    <td className="px-5 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                      {r.dateKey} · {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </td>
-                    <td className="font-mono-num px-5 py-3 text-right">{r.stakePerCard.toLocaleString()}</td>
-                    <td className="font-mono-num px-5 py-3 text-right">{r.playerCount}</td>
-                    <td className="px-5 py-3 text-xs">
-                      <span className="font-mono-num font-bold">#{r.winningCardId}</span>{' '}
-                      <span className="text-[var(--fg-muted)]">· {r.winningPattern}</span>
-                    </td>
-                    <td className="font-mono-num px-5 py-3 text-right font-semibold">
-                      {r.winnerPayout.toLocaleString()} ETB
-                    </td>
-                    <td className="font-mono-num px-5 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                      {r.houseIncome.toLocaleString()} ETB
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((r) => {
+                  const isCancelled = r.status === 'cancelled';
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/40">
+                      <td className="font-mono-num px-5 py-3 font-bold">#{r.roundNumber}</td>
+                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
+                        {r.dateKey} · {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="font-mono-num px-5 py-3 text-right">{r.stakePerCard.toLocaleString()}</td>
+                      <td className="font-mono-num px-5 py-3 text-right">{r.playerCount}</td>
+                      <td className="px-5 py-3 text-xs">
+                        {isCancelled ? (
+                          <div>
+                            <span className="inline-flex rounded bg-red-500/15 px-1.5 py-0.5 font-bold text-red-600 dark:text-red-400">
+                              Cancelled
+                            </span>{' '}
+                            <span className="text-[var(--fg-muted)]">
+                              · {r.cancelReason || 'No reason'} (Refund: {(r.refundedFee ?? 0).toLocaleString()} ETB)
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="font-mono-num font-bold">
+                              {r.winningCardIds && r.winningCardIds.length > 1
+                                ? r.winningCardIds.map((id) => `#${id}`).join(', ')
+                                : `#${r.winningCardId}`}
+                            </span>{' '}
+                            <span className="text-[var(--fg-muted)]">
+                              · {r.winningPattern}
+                              {r.payoutMode === 'split' && r.payoutPerWinner
+                                ? ` (Split: ${r.payoutPerWinner.toLocaleString()} each${
+                                    r.roundingRemainder ? `, +${r.roundingRemainder} house` : ''
+                                  })`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
+                        {r.shuffleCommitHash && (
+                          <button
+                            type="button"
+                            onClick={() => setProofRound(r)}
+                            className="mt-1 inline-flex items-center gap-1 font-mono-num text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            Verify shuffle ({r.shuffleCommitHash.slice(0, 8)})
+                          </button>
+                        )}
+                      </td>
+                      <td className="font-mono-num px-5 py-3 text-right font-semibold">
+                        {isCancelled ? '0' : r.winnerPayout.toLocaleString()} ETB
+                      </td>
+                      <td className="font-mono-num px-5 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                        {isCancelled ? '0' : r.houseIncome.toLocaleString()} ETB
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-raised)] font-bold">
                 <tr>
@@ -252,8 +310,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
         )}
       </div>
 
-      {/* Danger action: clear history */}
-      {rounds.length > 0 && (
+      {/* Danger action: clear history (owner only) */}
+      {rounds.length > 0 && canClearRounds && (
         <div className="flex justify-end">
           {confirmClear ? (
             <div className="flex items-center gap-2 text-xs">
@@ -288,6 +346,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, onClearRounds 
           )}
         </div>
       )}
+
+      <ShuffleProofModal
+        open={proofRound !== null}
+        roundNumber={proofRound?.roundNumber ?? 0}
+        commitHash={proofRound?.shuffleCommitHash}
+        nonce={proofRound?.shuffleNonce}
+        revealedOrder={proofRound?.revealedOrder}
+        isRoundActive={false}
+        onClose={() => setProofRound(null)}
+      />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { IssuedPackageRecord } from '../types/bingo';
+import { CloudSyncCard } from './CloudSyncCard';
 import { LogoGeneratorTool } from './LogoGeneratorTool';
 import { PackageStudioView } from './PackageStudioView';
 
@@ -10,6 +11,8 @@ interface AdminGeneratorPageProps {
   onApplyLogo: (dataUrl: string | null) => void;
   issuedPackages: IssuedPackageRecord[];
   onRecordIssued: (rec: IssuedPackageRecord) => void;
+  onCloudSyncNow?: () => Promise<void>;
+  lastCloudSyncSummary?: string | null;
   onBackToApp: () => void;
   onNotify: (text: string, tone?: 'success' | 'info' | 'error') => void;
 }
@@ -27,6 +30,8 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
   onApplyLogo,
   issuedPackages,
   onRecordIssued,
+  onCloudSyncNow,
+  lastCloudSyncSummary,
   onBackToApp,
   onNotify,
 }) => {
@@ -292,6 +297,17 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
               </div>
             </div>
           )}
+
+          <div className="mx-auto mt-4 max-w-[1160px] px-4 sm:px-6">
+            <CloudSyncCard
+              compact
+              title="Developer Cloud Sales Ledger"
+              description="Sign in with your verified developer Google account to permanently back up issued package sales logs and global anti-replay records."
+              onSyncNow={onCloudSyncNow}
+              lastSyncSummary={lastCloudSyncSummary}
+              onNotify={onNotify}
+            />
+          </div>
 
           <PackageStudioView
             authToken={authToken}

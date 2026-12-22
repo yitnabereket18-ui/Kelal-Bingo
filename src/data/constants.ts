@@ -222,6 +222,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hallName: 'Happy Bingo',
   autoAlertOnWin: true,
   autoPauseOnWin: false,
+  manualCallingEnabled: false,
 };
 
 export const REFERENCE_ARADA_AUDIO_URL = '/assets/aistudio/Bingo_1_80ea25f3.mp3';

@@ -15,6 +15,7 @@ import {
   SkipForward,
   SlidersHorizontal,
   Trophy,
+  Tv,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -57,11 +58,18 @@ interface CallerBoardProps {
   onOpenAudioSettings: () => void;
   onOpenSpectatorQR: () => void;
   onOpenSessionStats: () => void;
+  onOpenTvDisplay: () => void;
   onPreviewShuffle?: () => void;
   previewShuffling?: boolean;
   onCloseShufflePreview?: () => void;
   lastThreeRoundBallSet: Set<number>;
   onCopyPhone: () => void;
+  canOperate: boolean;
+  canManualCall: boolean;
+  canUndoLastBall: boolean;
+  shuffleCommitHash?: string;
+  onUndoLastBall?: () => void;
+  onOpenShuffleProof?: () => void;
 }
 
 export const CallerBoard: React.FC<CallerBoardProps> = ({
@@ -91,11 +99,18 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   onOpenAudioSettings,
   onOpenSpectatorQR,
   onOpenSessionStats,
+  onOpenTvDisplay,
   onPreviewShuffle,
   previewShuffling = false,
   onCloseShufflePreview,
   lastThreeRoundBallSet,
   onCopyPhone,
+  canOperate,
+  canManualCall,
+  canUndoLastBall,
+  shuffleCommitHash,
+  onUndoLastBall,
+  onOpenShuffleProof,
 }) => {
   const isDark = settings.colorMode === 'dark';
   const calledSet = new Set(calledNumbers);
@@ -299,6 +314,16 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 )}
                 {phase === 'PAUSED' && <span className={isDark ? 'text-amber-300' : 'text-amber-700'}>Paused</span>}
                 {phase === 'WINNER_SHOWN' && <span className="text-emerald-400">Winner Verified</span>}
+                {isGameActive && shuffleCommitHash && onOpenShuffleProof && (
+                  <button
+                    type="button"
+                    onClick={onOpenShuffleProof}
+                    className="ml-2 inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                    title="View pre-round SHA-256 shuffle commitment"
+                  >
+                    Fairness {shuffleCommitHash.slice(0, 6)}
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -308,6 +333,17 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   soundEnabled={settings.soundEnabled}
                   ambienceActive={settings.ambienceEnabled && settings.ambienceStyle !== 'off'}
                 />
+                <button
+                  type="button"
+                  onClick={onOpenTvDisplay}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                    isDark ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                  }`}
+                  title="Open full-screen TV hall display"
+                >
+                  <Tv className="h-3 w-3" />
+                  <span className="hidden sm:inline">TV</span>
+                </button>
                 <button
                   type="button"
                   onClick={onOpenSessionStats}
@@ -513,18 +549,20 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
               <>
                 <button
                   type="button"
+                  disabled={!canOperate}
                   onClick={selectedCartelaIds.length > 0 ? onStartGameClick : onSelectCartelas}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-900/25 transition hover:bg-red-500 cursor-pointer whitespace-nowrap"
+                  title={!canOperate ? 'Only owners and operators can start rounds' : undefined}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-900/25 transition hover:bg-red-500 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                 >
                   {selectedCartelaIds.length > 0 ? (
                     <>
                       <Play className="h-4 w-4 fill-current" />
-                      Start Game
+                      {canOperate ? 'Start Game' : 'View Only'}
                     </>
                   ) : (
                     <>
                       <Grid3X3 className="h-4 w-4" />
-                      Select Cartelas
+                      {canOperate ? 'Select Cartelas' : 'View Only'}
                     </>
                   )}
                 </button>
@@ -647,8 +685,9 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={!canOperate}
                     onClick={onToggleAutoPlay}
-                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-bold cursor-pointer ${
+                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${
                       autoPlayEnabled
                         ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
                         : isDark
@@ -660,23 +699,36 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                     <CheckCircle2 className="h-3 w-3 mr-0.5" />
                     Auto
                   </button>
+                  {canUndoLastBall && onUndoLastBall ? (
+                    <button
+                      type="button"
+                      onClick={onUndoLastBall}
+                      className="inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                      title="Undo last ball (logged)"
+                    >
+                      Undo
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canOperate}
+                      onClick={() => onChangeSpeed(-1)}
+                      className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-mono-num font-bold cursor-pointer disabled:opacity-40 ${
+                        isDark ? 'border-white/12 bg-white/5 hover:bg-white/12' : 'border-slate-200 bg-white hover:bg-slate-100'
+                      }`}
+                      title="Cycle faster"
+                    >
+                      -
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onChangeSpeed(-1)}
-                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-mono-num font-bold cursor-pointer ${
-                      isDark ? 'border-white/12 bg-white/5 hover:bg-white/12' : 'border-slate-200 bg-white hover:bg-slate-100'
-                    }`}
-                    title="Cycle faster"
-                  >
-                    -
-                  </button>
-                  <button
-                    type="button"
+                    disabled={!canOperate}
                     onClick={onNewRound}
-                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-semibold cursor-pointer ${
+                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40 ${
                       isDark ? 'border-white/12 bg-white/5 hover:bg-red-500/20 hover:text-red-200' : 'border-slate-200 bg-white hover:bg-red-50 hover:text-red-700'
                     }`}
-                    title="New round"
+                    title="Cancel round (requires reason & refunds fee)"
                   >
                     <RotateCcw className="h-3 w-3" />
                   </button>
@@ -709,13 +761,18 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                       <button
                         key={num}
                         type="button"
-                        onClick={() => onManualCallNumber(num)}
+                        onClick={() => {
+                          if (canManualCall && !isCalled) onManualCallNumber(num);
+                        }}
+                        disabled={!canManualCall || isCalled}
                         title={`${
                           isGameActive
                             ? isCalled
                               ? `${letter}-${num} already called`
-                              : `Click to call ${letter}-${num}`
-                            : `Start a game to call ${letter}-${num}`
+                              : canManualCall
+                                ? `Click to manually call ${letter}-${num} (requires confirmation)`
+                                : 'Manual calling is disabled by owner'
+                            : `Start a game to draw ${letter}-${num}`
                         }${isHot ? ' · Hot (last 3 rounds)' : ''}`}
                         className={`font-mono-num relative mx-auto flex h-full w-full max-h-[78px] min-h-[42px] items-center justify-center rounded-full text-[clamp(1.05rem,1.85vw,1.75rem)] font-extrabold leading-none transition-transform duration-150 ${
                           isLatest
@@ -725,7 +782,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                               : isDark
                                 ? 'bingo-ball-idle-dark text-slate-100/95 hover:scale-105'
                                 : 'bingo-ball-idle-light text-slate-900 hover:scale-105'
-                        } ${isGameActive && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
+                        } ${canManualCall && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
                       >
                         {isHot && (
                           <span

@@ -17,15 +17,30 @@ import { SessionStatsModal } from './components/SessionStatsModal';
 import { SettingsView } from './components/SettingsView';
 import { SpectatorPhoneView } from './components/SpectatorPhoneView';
 import { SpectatorQRModal } from './components/SpectatorQRModal';
+import { TvHallDisplay } from './components/TvHallDisplay';
+import { VoiceRecorderModal } from './components/VoiceRecorderModal';
 import { WinnerCheckerModal } from './components/WinnerCheckerModal';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, isCurrentUserAdmin, testConnection } from './firebase';
+import {
+  checkPackageUsedInCloud,
+  fetchIssuedPackagesFromCloud,
+  fetchRedeemedPackagesFromCloud,
+  fetchRoundReportsFromCloud,
+  syncIssuedPackageToCloud,
+  syncRedeemedPackageToCloud,
+  syncRoundReportToCloud,
+} from './utils/cloudSync';
 import { THEME_PRESETS } from './data/constants';
 import {
   ActiveGameSnapshot,
   AppSettings,
   AppView,
+  BallCallEvent,
   Cartela,
   GamePhase,
   IssuedPackageRecord,
+  RoundAuditEvent,
   RoundRecord,
   SessionStats,
   ToastMessage,
@@ -46,7 +61,26 @@ import {
   updateAmbience,
   warmAradaClips,
 } from './utils/audioEngine';
-import { checkCartelaWinner, getDefaultDeck } from './utils/cartelaDeck';
+import { getDefaultDeck } from './utils/cartelaDeck';
+import {
+  CANCEL_REFUND_RULE,
+  LATE_CLAIM_RULE,
+  ROUNDING_RULE,
+  calculateCancelRefund,
+  calculateRoundEconomics,
+  calculateWinnerPayouts,
+  canChangeCartelasOrStake,
+  canEditDeckOrRules,
+  canManualCallBall,
+  canOperateCaller,
+  checkCartelaWinnerWithClaimInfo,
+  computeShuffleCommitHash,
+  cryptoShuffleNumbers,
+  generateShuffleNonce,
+  isOwnerRole,
+  isRoundActivePhase,
+} from './utils/gameRules';
+import { CancelRoundModal, ManualCallConfirmModal, ShuffleProofModal } from './components/RoundActionModals';
 import {
   formatIdRanges,
   markPackageUsedOnServer,
@@ -79,16 +113,9 @@ import {
   saveUsers,
 } from './utils/storage';
 
-function shuffleNumbers(list: number[]): number[] {
-  const arr = [...list];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 const ALL_75 = Array.from({ length: 75 }, (_, i) => i + 1);
+
+
 
 export default function App() {
   const [booted, setBooted] = useState(false);
@@ -150,6 +177,12 @@ export default function App() {
   const [roundNumber, setRoundNumber] = useState<number>(1);
   const [autoPlayEnabled, setAutoPlayEnabled] = useState<boolean>(true);
   const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [deductedFee, setDeductedFee] = useState<number>(0);
+  const [shuffleCommitHash, setShuffleCommitHash] = useState<string | undefined>(undefined);
+  const [shuffleNonce, setShuffleNonce] = useState<string | undefined>(undefined);
+  const [fullShuffledOrder, setFullShuffledOrder] = useState<number[] | undefined>(undefined);
+  const [callLog, setCallLog] = useState<BallCallEvent[]>([]);
+  const [auditLog, setAuditLog] = useState<RoundAuditEvent[]>([]);
 
   // Modals
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -164,8 +197,14 @@ export default function App() {
   const [audioModalOpen, setAudioModalOpen] = useState(false);
   const [spectatorQrOpen, setSpectatorQrOpen] = useState(false);
   const [sessionStatsOpen, setSessionStatsOpen] = useState(false);
+  const [tvDisplayOpen, setTvDisplayOpen] = useState(false);
+  const [voiceRecorderOpen, setVoiceRecorderOpen] = useState(false);
+  const [cancelRoundOpen, setCancelRoundOpen] = useState(false);
+  const [pendingManualBall, setPendingManualBall] = useState<number | null>(null);
+  const [shuffleProofOpen, setShuffleProofOpen] = useState(false);
   const [previewShuffling, setPreviewShuffling] = useState(false);
   const [audioClipsVersion, setAudioClipsVersion] = useState(0);
+  const [lastCloudSyncSummary, setLastCloudSyncSummary] = useState<string | null>(null);
 
   // Live session stats tracking
   const [sessionRoundsPlayed, setSessionRoundsPlayed] = useState(0);
@@ -203,8 +242,8 @@ export default function App() {
       const maxRound = savedRounds.reduce((m, r) => Math.max(m, r.roundNumber), 0);
 
       const snap = loadActiveGame();
-      if (snap && snap.phase !== 'PRE_GAME' && snap.phase !== 'SHUFFLING') {
-        setPhase(snap.phase === 'RUNNING' ? 'PAUSED' : snap.phase);
+      if (snap && snap.phase !== 'PRE_GAME') {
+        setPhase(snap.phase === 'RUNNING' || snap.phase === 'SHUFFLING' ? 'PAUSED' : snap.phase);
         setSelectedCartelaIds(snap.selectedCartelaIds);
         setCalledNumbers(snap.calledNumbers);
         setRemainingNumbers(snap.remainingNumbers);
@@ -214,6 +253,12 @@ export default function App() {
         setRoundNumber(snap.roundNumber);
         setAutoPlayEnabled(snap.autoPlayEnabled);
         setStartedAt(snap.startedAt);
+        setDeductedFee(snap.deductedFee ?? 0);
+        setShuffleCommitHash(snap.shuffleCommitHash);
+        setShuffleNonce(snap.shuffleNonce);
+        setFullShuffledOrder(snap.fullShuffledOrder);
+        setCallLog(snap.callLog ?? []);
+        setAuditLog(snap.auditLog ?? []);
       } else {
         setRoundNumber(maxRound + 1);
       }
@@ -232,15 +277,87 @@ export default function App() {
     saveSettings(settings);
   }, [settings]);
 
-  // Pre-warm Arada voice clips and sync developer ECDSA public key on boot
+  // Pre-warm Arada voice clips, test Firestore reachability, and sync developer ECDSA public key on boot
   useEffect(() => {
     warmAradaClips();
     syncDeveloperPublicKey().catch(() => {});
+    testConnection().catch(() => {});
     return () => {
       stopAmbience();
       if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
     };
   }, []);
+
+  const handleCloudSyncNow = useCallback(async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+    const isAdmin = isCurrentUserAdmin();
+    try {
+      const [cloudUsed, cloudRounds, cloudIssued] = await Promise.all([
+        fetchRedeemedPackagesFromCloud(),
+        fetchRoundReportsFromCloud(),
+        isAdmin ? fetchIssuedPackagesFromCloud() : Promise.resolve([]),
+      ]);
+
+      if (cloudUsed.length > 0) {
+        setUsedPackages((prev) => {
+          const map = new Map<string, UsedPackageRecord>();
+          for (const r of prev) map.set(r.pkgId, r);
+          for (const r of cloudUsed) if (!map.has(r.pkgId)) map.set(r.pkgId, r);
+          const merged = Array.from(map.values()).sort((a, b) =>
+            b.redeemedAt.localeCompare(a.redeemedAt),
+          );
+          saveUsedPackages(merged);
+          return merged;
+        });
+      }
+
+      if (cloudRounds.length > 0) {
+        setRounds((prev) => {
+          const map = new Map<string, RoundRecord>();
+          for (const r of prev) map.set(r.id, r);
+          for (const r of cloudRounds) if (!map.has(r.id)) map.set(r.id, r);
+          const merged = Array.from(map.values()).sort((a, b) =>
+            b.timestamp.localeCompare(a.timestamp),
+          );
+          saveRounds(merged);
+          return merged;
+        });
+      }
+
+      if (isAdmin && cloudIssued.length > 0) {
+        setIssuedPackages((prev) => {
+          const map = new Map<string, IssuedPackageRecord>();
+          for (const r of prev) map.set(r.pkgId, r);
+          for (const r of cloudIssued) if (!map.has(r.pkgId)) map.set(r.pkgId, r);
+          const merged = Array.from(map.values()).sort((a, b) =>
+            b.issuedAt.localeCompare(a.issuedAt),
+          );
+          saveIssuedPackages(merged);
+          return merged;
+        });
+      }
+
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setLastCloudSyncSummary(
+        `Synced at ${timeStr} · ${cloudUsed.length} redeemed · ${cloudRounds.length} rounds${
+          isAdmin ? ` · ${cloudIssued.length} issued` : ''
+        }`,
+      );
+      notify('Cloud database synced', 'success');
+    } catch {
+      notify('Could not sync with cloud right now. Local data is safe.', 'error');
+    }
+  }, [notify]);
+
+  // Auto-sync once when a verified Google user signs in
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      if (u && u.emailVerified) {
+        handleCloudSyncNow();
+      }
+    });
+    return unsub;
+  }, [handleCloudSyncNow]);
 
   // Sync continuous background hall atmosphere with mixer settings
   useEffect(() => {
@@ -258,7 +375,6 @@ export default function App() {
       saveActiveGame(null);
       return;
     }
-    if (phase === 'SHUFFLING') return;
     const snap: ActiveGameSnapshot = {
       phase,
       selectedCartelaIds,
@@ -271,6 +387,12 @@ export default function App() {
       autoPlayEnabled,
       startedAt,
       lastCheck: null,
+      deductedFee,
+      shuffleCommitHash,
+      shuffleNonce,
+      fullShuffledOrder,
+      callLog,
+      auditLog,
     };
     saveActiveGame(snap);
   }, [
@@ -285,6 +407,12 @@ export default function App() {
     roundNumber,
     autoPlayEnabled,
     startedAt,
+    deductedFee,
+    shuffleCommitHash,
+    shuffleNonce,
+    fullShuffledOrder,
+    callLog,
+    auditLog,
   ]);
 
   const activeUser = useMemo(
@@ -308,11 +436,10 @@ export default function App() {
     if (calledNumbers.length === 0 || activeCards.length === 0) {
       return { liveWinners: [] as WinnerCheckResult[], nearWinCount: 0 };
     }
-    const calledSet = new Set(calledNumbers);
     const winners: WinnerCheckResult[] = [];
     let near = 0;
     for (const card of activeCards) {
-      const res = checkCartelaWinner(card, calledSet, patternMode);
+      const res = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode);
       if (res.isWinner) winners.push(res);
       else if (res.missingForClosestLine === 1) near++;
     }
@@ -496,11 +623,25 @@ export default function App() {
       return;
     }
     const [nextNum, ...rest] = rem;
+    const nowIso = new Date().toISOString();
     setRemainingNumbers(rest);
-    setCalledNumbers((prev) => [...prev, nextNum]);
+    setCalledNumbers((prev) => {
+      const next = [...prev, nextNum];
+      setCallLog((log) => [
+        ...log,
+        {
+          num: nextNum,
+          seq: next.length,
+          source: 'auto',
+          calledAt: nowIso,
+          calledBy: activeUser?.username ?? 'system',
+        },
+      ]);
+      return next;
+    });
     recordBallCallTiming();
     announceBallCall(nextNum, extractAnnounceConfig(settings));
-  }, [settings, notify, recordBallCallTiming]);
+  }, [settings, notify, recordBallCallTiming, activeUser?.username]);
 
   // Auto-play timer
   useEffect(() => {
@@ -525,9 +666,11 @@ export default function App() {
         printOpen ||
         editorOpen ||
         slicerOpen ||
+        voiceRecorderOpen ||
         audioModalOpen ||
         spectatorQrOpen ||
         sessionStatsOpen ||
+        tvDisplayOpen ||
         previewShuffling
       ) {
         if (e.key === 'Escape') {
@@ -539,9 +682,11 @@ export default function App() {
           setPrintOpen(false);
           setEditorOpen(false);
           setSlicerOpen(false);
+          setVoiceRecorderOpen(false);
           setAudioModalOpen(false);
           setSpectatorQrOpen(false);
           setSessionStatsOpen(false);
+          setTvDisplayOpen(false);
           if (previewShuffling) {
             if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
             setPreviewShuffling(false);
@@ -577,16 +722,41 @@ export default function App() {
     printOpen,
     editorOpen,
     slicerOpen,
+    voiceRecorderOpen,
     audioModalOpen,
     spectatorQrOpen,
     sessionStatsOpen,
+    tvDisplayOpen,
     previewShuffling,
     drawNextBall,
   ]);
 
-  const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      const protectedKeys: Array<keyof AppSettings> = [
+        'deductionPercent',
+        'defaultPatternMode',
+        'manualCallingEnabled',
+        'autoAlertOnWin',
+        'autoPauseOnWin',
+        'hallName',
+        'contactPhone',
+      ];
+      const touchesProtected = protectedKeys.some((k) => k in patch);
+      if (touchesProtected) {
+        if (!activeUser || !isOwnerRole(activeUser.role)) {
+          notify('Only the hall owner can change game rules.', 'error');
+          return;
+        }
+        if (isRoundActivePhase(phase)) {
+          notify('Game rules are locked while a round is active.', 'warning');
+          return;
+        }
+      }
+      setSettings((prev) => ({ ...prev, ...patch }));
+    },
+    [activeUser, phase, notify],
+  );
 
   const handleLogin = (user: UserAccount) => {
     setActiveUsername(user.username);
@@ -629,14 +799,39 @@ export default function App() {
     saveSessionUsername(null);
   };
 
-  const handleConfirmStartGame = (stake: number, mode: WinPatternMode) => {
+  const handleConfirmStartGame = async (stake: number, mode: WinPatternMode) => {
     if (!activeUser) return;
-    const totalPot = stake * selectedCartelaIds.length;
-    const deduction = Math.round((totalPot * settings.deductionPercent) / 100);
+    if (!canChangeCartelasOrStake(activeUser.role, phase)) {
+      notify('Only owners and operators can start a round before play begins.', 'error');
+      return;
+    }
+    const econ = calculateRoundEconomics(stake, selectedCartelaIds.length, settings.deductionPercent);
+    const deduction = econ.houseIncome;
     if (deduction > activeUser.balance) {
       notify('Insufficient balance for house deduction.', 'error');
       return;
     }
+
+    let shuffledOrder: number[];
+    let nonce: string;
+    let commitHash: string;
+    try {
+      shuffledOrder = cryptoShuffleNumbers(ALL_75);
+      nonce = generateShuffleNonce();
+      commitHash = await computeShuffleCommitHash(shuffledOrder, nonce);
+    } catch {
+      notify('Secure random generator is unavailable in this browser.', 'error');
+      return;
+    }
+
+    const startIso = new Date().toISOString();
+    const startAudit: RoundAuditEvent = {
+      id: `A-${Date.now()}-start`,
+      timestamp: startIso,
+      actor: activeUser.username,
+      action: 'round_started',
+      detail: `Started round #${roundNumber} · ${selectedCartelaIds.length} cards · ${stake} ETB stake · hash ${commitHash.slice(0, 12)}`,
+    };
 
     updateUser(activeUser.username, (u) => ({
       ...u,
@@ -646,9 +841,15 @@ export default function App() {
     setStakePerCard(stake);
     setRoundDeductionPct(settings.deductionPercent);
     setPatternMode(mode);
+    setDeductedFee(deduction);
     setCalledNumbers([]);
-    setRemainingNumbers(shuffleNumbers(ALL_75));
-    setStartedAt(new Date().toISOString());
+    setRemainingNumbers(shuffledOrder);
+    setFullShuffledOrder(shuffledOrder);
+    setShuffleNonce(nonce);
+    setShuffleCommitHash(commitHash);
+    setCallLog([]);
+    setAuditLog([startAudit]);
+    setStartedAt(startIso);
     roundStartMsRef.current = Date.now();
     lastBallDrawnAtRef.current = null;
     setPreviewShuffling(false);
@@ -660,12 +861,20 @@ export default function App() {
     setTimeout(() => {
       setPhase('RUNNING');
       setTimeout(() => {
-        // Draw first ball right after shuffling completes
         const curr = remainingRef.current;
         if (curr.length === 0) return;
         const [first, ...rest] = curr;
         setRemainingNumbers(rest);
         setCalledNumbers([first]);
+        setCallLog([
+          {
+            num: first,
+            seq: 1,
+            source: 'auto',
+            calledAt: new Date().toISOString(),
+            calledBy: activeUser.username,
+          },
+        ]);
         recordBallCallTiming();
         announceBallCall(first, audioCfg);
       }, 280);
@@ -692,38 +901,151 @@ export default function App() {
     setPhase('PRE_GAME');
   }, []);
 
-  const handleManualCallNumber = (num: number) => {
-    if (phase !== 'RUNNING' && phase !== 'PAUSED') return;
+  const handleRequestManualCallNumber = (num: number) => {
+    if (!activeUser || !canManualCallBall(activeUser.role, settings.manualCallingEnabled, phase)) {
+      notify('Manual calling is disabled. Only the owner can enable it before a round.', 'warning');
+      return;
+    }
     if (calledNumbers.includes(num)) return;
-    setRemainingNumbers((prev) => prev.filter((n) => n !== num));
-    setCalledNumbers((prev) => [...prev, num]);
-    recordBallCallTiming();
-    announceBallCall(num, extractAnnounceConfig(settings));
+    setPhase('PAUSED');
+    setPendingManualBall(num);
   };
 
-  const handleAcceptWinner = (result: WinnerCheckResult) => {
-    if (!activeUser) return;
-    const totalPot = stakePerCard * selectedCartelaIds.length;
-    const houseIncome = Math.round((totalPot * roundDeductionPct) / 100);
-    const winnerPayout = Math.max(0, totalPot - houseIncome);
+  const handleConfirmManualCall = (num: number) => {
+    setPendingManualBall(null);
+    if (!activeUser || !canManualCallBall(activeUser.role, settings.manualCallingEnabled, phase)) return;
+    if (calledNumbers.includes(num)) return;
+    const nowIso = new Date().toISOString();
+    setRemainingNumbers((prev) => prev.filter((n) => n !== num));
+    setCalledNumbers((prev) => {
+      const next = [...prev, num];
+      setCallLog((log) => [
+        ...log,
+        {
+          num,
+          seq: next.length,
+          source: 'manual',
+          calledAt: nowIso,
+          calledBy: activeUser.username,
+        },
+      ]);
+      return next;
+    });
+    setAuditLog((prev) => [
+      ...prev,
+      {
+        id: `A-${Date.now()}-manual-${num}`,
+        timestamp: nowIso,
+        actor: activeUser.username,
+        action: 'manual_call',
+        ball: num,
+        detail: `Manually called ball ${num} (confirmed by owner)`,
+      },
+    ]);
+    recordBallCallTiming();
+    announceBallCall(num, extractAnnounceConfig(settings));
+    notify(`Ball ${num} called manually and logged`, 'warning');
+  };
+
+  const handleUndoLastBall = () => {
+    if (!activeUser || !isOwnerRole(activeUser.role) || calledNumbers.length === 0) return;
+    const lastBall = calledNumbers[calledNumbers.length - 1];
+    const nowIso = new Date().toISOString();
+    setCalledNumbers((prev) => prev.slice(0, -1));
+    setRemainingNumbers((prev) => [lastBall, ...prev.filter((n) => n !== lastBall)]);
+    setCallLog((prev) => {
+      const idx = [...prev].reverse().findIndex((e) => e.num === lastBall && !e.undone);
+      if (idx === -1) return prev;
+      const realIdx = prev.length - 1 - idx;
+      return prev.map((e, i) =>
+        i === realIdx ? { ...e, undone: true, undoneAt: nowIso, undoneBy: activeUser.username } : e,
+      );
+    });
+    setAuditLog((prev) => [
+      ...prev,
+      {
+        id: `A-${Date.now()}-undo-${lastBall}`,
+        timestamp: nowIso,
+        actor: activeUser.username,
+        action: 'undo_ball',
+        ball: lastBall,
+        detail: `Undid ball ${lastBall} and returned it to draw queue`,
+      },
+    ]);
+    notify(`Undid ball ${lastBall} (logged)`, 'info');
+  };
+
+  const clearRoundRuntimeState = () => {
+    stopAllVoice();
+    lastBallDrawnAtRef.current = null;
+    roundStartMsRef.current = null;
+    setPhase('PRE_GAME');
+    setCalledNumbers([]);
+    setRemainingNumbers(ALL_75);
+    setDeductedFee(0);
+    setShuffleCommitHash(undefined);
+    setShuffleNonce(undefined);
+    setFullShuffledOrder(undefined);
+    setCallLog([]);
+    setAuditLog([]);
+    setPendingManualBall(null);
+    setCancelRoundOpen(false);
+  };
+
+  const handleAcceptWinner = (
+    winners: WinnerCheckResult[],
+    _payoutMode: 'single' | 'split',
+    _payoutPerWinner: number,
+  ) => {
+    if (!activeUser || winners.length === 0) return;
+    const primary = winners[0];
+    const winningCardIds = Array.from(new Set(winners.map((w) => w.cardId))).sort((a, b) => a - b);
+    const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
+    const split = calculateWinnerPayouts(econ.winnerPayout, winningCardIds.length);
+    const nowIso = new Date().toISOString();
+
+    const completedAudit: RoundAuditEvent[] = [
+      ...auditLog,
+      {
+        id: `A-${Date.now()}-done`,
+        timestamp: nowIso,
+        actor: activeUser.username,
+        action: 'round_completed',
+        detail: `Winner(s): ${winningCardIds.map((id) => `#${id}`).join(', ')} · ${split.payoutPerWinner} ETB each${
+          split.remainderToHouse > 0 ? ` (+${split.remainderToHouse} house remainder)` : ''
+        }`,
+      },
+    ];
 
     const record: RoundRecord = {
       id: `R-${Date.now()}`,
       roundNumber,
-      timestamp: new Date().toISOString(),
+      status: 'completed',
+      timestamp: nowIso,
       dateKey: getTodayDateKey(),
       stakePerCard,
       playerCount: selectedCartelaIds.length,
-      totalPot,
+      totalPot: econ.totalPot,
       deductionPercent: roundDeductionPct,
-      houseIncome,
-      winnerPayout,
-      winningCardId: result.cardId,
-      winningPattern: result.patternName || 'Winning Pattern',
+      houseIncome: econ.houseIncome,
+      winnerPayout: econ.winnerPayout,
+      winningCardId: primary.cardId,
+      winningCardIds,
+      payoutMode: split.payoutMode,
+      payoutPerWinner: split.payoutPerWinner,
+      roundingRemainder: split.remainderToHouse,
+      roundingRule: ROUNDING_RULE,
+      lateClaimRule: LATE_CLAIM_RULE,
+      winningPattern: primary.patternName || 'Winning Pattern',
       patternMode,
       ballsCalled: calledNumbers.length,
       calledNumbers: [...calledNumbers],
       operatorUsername: activeUser.username,
+      shuffleCommitHash,
+      shuffleNonce,
+      revealedOrder: fullShuffledOrder,
+      callLog,
+      auditLog: completedAudit,
     };
 
     setRounds((prev) => {
@@ -731,42 +1053,114 @@ export default function App() {
       saveRounds(next);
       return next;
     });
+    syncRoundReportToCloud(record, hallId).catch(() => {});
 
     setSessionRoundsPlayed((n) => n + 1);
-    setSessionPot((p) => p + totalPot);
-    setSessionHouseIncome((h) => h + houseIncome);
-    lastBallDrawnAtRef.current = null;
-    roundStartMsRef.current = null;
+    setSessionPot((p) => p + econ.totalPot);
+    setSessionHouseIncome((h) => h + econ.houseIncome);
 
     setWinnerOpen(false);
-    stopAllVoice();
-    setPhase('PRE_GAME');
-    setCalledNumbers([]);
-    setRemainingNumbers(ALL_75);
+    clearRoundRuntimeState();
     setRoundNumber((n) => n + 1);
     notify(
-      `Good Bingo! Cartela #${result.cardId} won ${winnerPayout.toLocaleString()} ብር · Round saved to Reports`,
+      split.payoutMode === 'split'
+        ? `Good Bingo! Split across ${winningCardIds.map((id) => `#${id}`).join(', ')} (${split.payoutPerWinner.toLocaleString()} ብር each${
+            split.remainderToHouse > 0 ? `, +${split.remainderToHouse} house` : ''
+          }) · Saved to Reports`
+        : `Good Bingo! Cartela #${primary.cardId} won ${econ.winnerPayout.toLocaleString()} ብር · Round saved to Reports`,
       'success',
     );
   };
 
+  const handleConfirmCancelRound = (reason: string) => {
+    if (!activeUser) return;
+    if (!canOperateCaller(activeUser.role)) return;
+    const { refundAmount } = calculateCancelRefund(deductedFee);
+    const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
+    const nowIso = new Date().toISOString();
+
+    if (refundAmount > 0) {
+      updateUser(activeUser.username, (u) => ({
+        ...u,
+        balance: u.balance + refundAmount,
+      }));
+    }
+
+    const cancelledAudit: RoundAuditEvent[] = [
+      ...auditLog,
+      {
+        id: `A-${Date.now()}-cancel`,
+        timestamp: nowIso,
+        actor: activeUser.username,
+        action: 'round_cancelled',
+        detail: `Cancelled (${reason}) · Refunded ${refundAmount} ETB (${CANCEL_REFUND_RULE})`,
+      },
+    ];
+
+    const record: RoundRecord = {
+      id: `RC-${Date.now()}`,
+      roundNumber,
+      status: 'cancelled',
+      timestamp: nowIso,
+      dateKey: getTodayDateKey(),
+      stakePerCard,
+      playerCount: selectedCartelaIds.length,
+      totalPot: econ.totalPot,
+      deductionPercent: roundDeductionPct,
+      houseIncome: 0,
+      winnerPayout: 0,
+      winningCardId: 0,
+      winningCardIds: [],
+      winningPattern: 'Cancelled',
+      patternMode,
+      ballsCalled: calledNumbers.length,
+      calledNumbers: [...calledNumbers],
+      operatorUsername: activeUser.username,
+      cancelReason: reason,
+      refundedFee: refundAmount,
+      cancelledBy: activeUser.username,
+      shuffleCommitHash,
+      shuffleNonce,
+      revealedOrder: fullShuffledOrder,
+      callLog,
+      auditLog: cancelledAudit,
+    };
+
+    setRounds((prev) => {
+      const next = [record, ...prev];
+      saveRounds(next);
+      return next;
+    });
+    clearRoundRuntimeState();
+    setRoundNumber((n) => n + 1);
+    notify(
+      `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር house fee`,
+      'warning',
+    );
+  };
+
   const handleNewRound = () => {
-    stopAllVoice();
-    lastBallDrawnAtRef.current = null;
-    roundStartMsRef.current = null;
-    setPhase('PRE_GAME');
-    setCalledNumbers([]);
-    setRemainingNumbers(ALL_75);
+    if (!activeUser || !canOperateCaller(activeUser.role)) return;
+    if (isRoundActivePhase(phase)) {
+      setPhase('PAUSED');
+      setCancelRoundOpen(true);
+      return;
+    }
+    clearRoundRuntimeState();
     notify('Board cleared and ready for a new round', 'info');
   };
 
-  // Developer-signed package redemption handlers
+  // Developer-signed package redemption handlers with cloud anti-replay check
   const handleRedeemCode = async (code: string) => {
     if (!activeUser) return { ok: false, message: 'Please sign in first.' };
     const res = await verifyRechargeCodeOnline(code, hallId);
     if (!res.ok) return { ok: false, message: res.error };
     if (usedPkgIdSet.has(res.pkgId)) {
       return { ok: false, message: 'This recharge code has already been used.' };
+    }
+    const alreadyInCloud = await checkPackageUsedInCloud(res.pkgId).catch(() => false);
+    if (alreadyInCloud) {
+      return { ok: false, message: 'This recharge code was already redeemed on another device.' };
     }
     updateUser(activeUser.username, (u) => ({ ...u, balance: u.balance + res.coins }));
     const rec: UsedPackageRecord = {
@@ -781,6 +1175,7 @@ export default function App() {
       saveUsedPackages(next);
       return next;
     });
+    syncRedeemedPackageToCloud(rec, hallId).catch(() => {});
     playTone('coin', settings.sfxEnabled, settings.sfxVolume);
     notify(`Recharged +${res.coins.toLocaleString()} ብር`, 'success');
     return { ok: true, message: `Added ${res.coins.toLocaleString()} ብር to your coin balance!` };
@@ -792,6 +1187,10 @@ export default function App() {
     if (!res.ok) return { ok: false, message: res.error };
     if (usedPkgIdSet.has(res.pkg.pkgId)) {
       return { ok: false, message: `Package "${fileName}" has already been redeemed.` };
+    }
+    const alreadyInCloud = await checkPackageUsedInCloud(res.pkg.pkgId).catch(() => false);
+    if (alreadyInCloud) {
+      return { ok: false, message: `Package "${fileName}" was already redeemed in the cloud.` };
     }
     updateUser(activeUser.username, (u) => ({ ...u, balance: u.balance + res.pkg.coins }));
     const rec: UsedPackageRecord = {
@@ -807,6 +1206,7 @@ export default function App() {
       return next;
     });
     markPackageUsedOnServer(res.pkg.pkgId, hallId);
+    syncRedeemedPackageToCloud(rec, hallId).catch(() => {});
     playTone('coin', settings.sfxEnabled, settings.sfxVolume);
     notify(`Recharged +${res.pkg.coins.toLocaleString()} ብር from .bmn file`, 'success');
     return { ok: true, message: `Successfully added ${res.pkg.coins.toLocaleString()} ብር!` };
@@ -818,6 +1218,10 @@ export default function App() {
     if (!res.ok) return { ok: false, message: res.error };
     if (usedPkgIdSet.has(res.pkg.pkgId)) {
       return { ok: false, message: `Package "${fileName}" has already been used.` };
+    }
+    const alreadyInCloud = await checkPackageUsedInCloud(res.pkg.pkgId).catch(() => false);
+    if (alreadyInCloud) {
+      return { ok: false, message: `Package "${fileName}" was already redeemed in the cloud.` };
     }
     const merged = Array.from(new Set([...activeUser.unlockedCartelas, ...res.pkg.cartelaIds])).sort((a, b) => a - b);
     updateUser(activeUser.username, (u) => ({ ...u, unlockedCartelas: merged }));
@@ -834,6 +1238,7 @@ export default function App() {
       return next;
     });
     markPackageUsedOnServer(res.pkg.pkgId, hallId);
+    syncRedeemedPackageToCloud(rec, hallId).catch(() => {});
     playTone('coin', settings.sfxEnabled, settings.sfxVolume);
     notify(`Unlocked ${res.pkg.cartelaIds.length} cartelas!`, 'success');
     return {
@@ -879,7 +1284,10 @@ export default function App() {
               saveIssuedPackages(next);
               return next;
             });
+            syncIssuedPackageToCloud(rec).catch(() => {});
           }}
+          onCloudSyncNow={handleCloudSyncNow}
+          lastCloudSyncSummary={lastCloudSyncSummary}
           onBackToApp={closeAdminPage}
           onNotify={notify}
         />
@@ -1037,19 +1445,37 @@ export default function App() {
             roundNumber={roundNumber}
             liveWinners={liveWinners}
             nearWinCount={nearWinCount}
-            onSelectCartelas={() => setPickerOpen(true)}
+            onSelectCartelas={() => {
+              if (!canChangeCartelasOrStake(activeUser.role, phase)) {
+                notify('Cartelas are locked while a round is active.', 'warning');
+                return;
+              }
+              setPickerOpen(true);
+            }}
             onViewCartelas={() => setViewerOpen(true)}
-            onStartGameClick={() => setBetOpen(true)}
-            onTogglePause={() => setPhase((p) => (p === 'RUNNING' ? 'PAUSED' : 'RUNNING'))}
-            onNextBall={drawNextBall}
-            onManualCallNumber={handleManualCallNumber}
+            onStartGameClick={() => {
+              if (!canChangeCartelasOrStake(activeUser.role, phase)) return;
+              setBetOpen(true);
+            }}
+            onTogglePause={() => {
+              if (!canOperateCaller(activeUser.role)) return;
+              setPhase((p) => (p === 'RUNNING' ? 'PAUSED' : 'RUNNING'));
+            }}
+            onNextBall={() => {
+              if (!canOperateCaller(activeUser.role)) return;
+              drawNextBall();
+            }}
+            onManualCallNumber={handleRequestManualCallNumber}
             onOpenWinnerChecker={(cardId) => {
               setPhase('PAUSED');
               setWinnerPresetCardId(cardId ?? null);
               setWinnerOpen(true);
             }}
             onNewRound={handleNewRound}
-            onToggleAutoPlay={() => setAutoPlayEnabled((v) => !v)}
+            onToggleAutoPlay={() => {
+              if (!canOperateCaller(activeUser.role)) return;
+              setAutoPlayEnabled((v) => !v);
+            }}
             onChangeSpeed={(delta) =>
               handleUpdateSettings({
                 autoPlaySeconds: Math.max(1, Math.min(10, settings.autoPlaySeconds + delta)),
@@ -1063,18 +1489,30 @@ export default function App() {
             onOpenAudioSettings={() => setAudioModalOpen(true)}
             onOpenSpectatorQR={handleOpenSpectatorQR}
             onOpenSessionStats={() => setSessionStatsOpen(true)}
+            onOpenTvDisplay={() => setTvDisplayOpen(true)}
             onPreviewShuffle={handlePreviewShuffle}
             previewShuffling={previewShuffling}
             onCloseShufflePreview={handleCloseShufflePreview}
             lastThreeRoundBallSet={lastThreeRoundBallSet}
             onCopyPhone={handleCopyPhone}
+            canOperate={canOperateCaller(activeUser.role)}
+            canManualCall={canManualCallBall(activeUser.role, settings.manualCallingEnabled, phase)}
+            canUndoLastBall={isOwnerRole(activeUser.role) && calledNumbers.length > 0}
+            shuffleCommitHash={shuffleCommitHash}
+            onUndoLastBall={handleUndoLastBall}
+            onOpenShuffleProof={() => setShuffleProofOpen(true)}
           />
         )}
 
         {view === 'reports' && (
           <ReportsView
             rounds={rounds}
+            canClearRounds={isOwnerRole(activeUser.role)}
             onClearRounds={() => {
+              if (!isOwnerRole(activeUser.role)) {
+                notify('Only the hall owner can clear report history.', 'error');
+                return;
+              }
               setRounds([]);
               saveRounds([]);
               setRoundNumber(1);
@@ -1091,27 +1529,45 @@ export default function App() {
             deck={deck}
             usingCustomDeck={customDeckActive}
             usedPackages={usedPackages}
+            isRoundActive={isRoundActivePhase(phase)}
             onUpdateSettings={handleUpdateSettings}
             onLogout={handleLogout}
             onOpenRecharge={() => setRechargeOpen(true)}
             onUploadCartelaPackage={handleUploadCartelaPackage}
             onImportCustomDeck={(newDeck) => {
+              if (!canEditDeckOrRules(activeUser.role, phase)) {
+                notify('Only the owner can change the deck outside active rounds.', 'error');
+                return;
+              }
               setDeck(newDeck);
               saveCustomDeck(newDeck);
               setCustomDeckActive(true);
             }}
             onResetDeck={() => {
+              if (!canEditDeckOrRules(activeUser.role, phase)) {
+                notify('Only the owner can reset the deck outside active rounds.', 'error');
+                return;
+              }
               const def = getDefaultDeck(200);
               setDeck(def);
               saveCustomDeck(null);
               setCustomDeckActive(false);
-              notify('Restored built-in validated 200-card deck', 'info');
+              notify('Restored official fixed 200-card deck', 'info');
             }}
             onOpenPrintableDeck={() => setPrintOpen(true)}
-            onOpenCartelaEditor={() => setEditorOpen(true)}
+            onOpenCartelaEditor={() => {
+              if (!canEditDeckOrRules(activeUser.role, phase)) {
+                notify('Deck editing is locked during active rounds (owner only).', 'warning');
+                return;
+              }
+              setEditorOpen(true);
+            }}
             onOpenAudioSlicer={() => setSlicerOpen(true)}
+            onOpenVoiceRecorder={() => setVoiceRecorderOpen(true)}
             onOpenAudioSettings={() => setAudioModalOpen(true)}
             onOpenAdminGenerator={openAdminPage}
+            onCloudSyncNow={handleCloudSyncNow}
+            lastCloudSyncSummary={lastCloudSyncSummary}
             audioClipsVersion={audioClipsVersion}
             onNotify={notify}
           />
@@ -1161,6 +1617,12 @@ export default function App() {
         activeCards={activeCards}
         calledNumbers={calledNumbers}
         patternMode={patternMode}
+        winnerPayout={Math.max(
+          0,
+          stakePerCard * selectedCartelaIds.length -
+            Math.round((stakePerCard * selectedCartelaIds.length * roundDeductionPct) / 100),
+        )}
+        liveWinners={liveWinners}
         initialCardId={winnerPresetCardId}
         gameStatusLabel={phase === 'PAUSED' ? 'PAUSED' : phase === 'RUNNING' ? 'RUNNING' : phase}
         onClose={() => setWinnerOpen(false)}
@@ -1219,7 +1681,18 @@ export default function App() {
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
         onOpenAudioSlicer={() => setSlicerOpen(true)}
+        onOpenVoiceRecorder={() => setVoiceRecorderOpen(true)}
         onClose={() => setAudioModalOpen(false)}
+      />
+
+      <VoiceRecorderModal
+        open={voiceRecorderOpen}
+        onClose={() => setVoiceRecorderOpen(false)}
+        onPackUpdated={() => {
+          setAudioClipsVersion((v) => v + 1);
+          handleUpdateSettings({ voicePack: 'custom_clips' });
+        }}
+        onNotify={notify}
       />
 
       <SpectatorQRModal
@@ -1241,6 +1714,49 @@ export default function App() {
         roundNumber={roundNumber}
         autoPlaySeconds={settings.autoPlaySeconds}
         onClose={() => setSessionStatsOpen(false)}
+      />
+
+      <TvHallDisplay
+        open={tvDisplayOpen}
+        hallName={settings.hallName || 'Happy Bingo'}
+        logoDataUrl={settings.customLogoDataUrl}
+        phase={phase}
+        theme={activeTheme}
+        settings={settings}
+        calledNumbers={calledNumbers}
+        selectedCount={selectedCartelaIds.length}
+        stakePerCard={stakePerCard}
+        deductionPercent={roundDeductionPct}
+        patternMode={patternMode}
+        roundNumber={roundNumber}
+        liveWinners={liveWinners}
+        lastThreeRoundBallSet={lastThreeRoundBallSet}
+        onExit={() => setTvDisplayOpen(false)}
+      />
+
+      <CancelRoundModal
+        open={cancelRoundOpen}
+        roundNumber={roundNumber}
+        deductedFee={deductedFee}
+        ballsCalled={calledNumbers.length}
+        onClose={() => setCancelRoundOpen(false)}
+        onConfirmCancel={handleConfirmCancelRound}
+      />
+
+      <ManualCallConfirmModal
+        ballNumber={pendingManualBall}
+        onCancel={() => setPendingManualBall(null)}
+        onConfirm={handleConfirmManualCall}
+      />
+
+      <ShuffleProofModal
+        open={shuffleProofOpen}
+        roundNumber={roundNumber}
+        commitHash={shuffleCommitHash}
+        nonce={shuffleNonce}
+        revealedOrder={fullShuffledOrder}
+        isRoundActive={isRoundActivePhase(phase)}
+        onClose={() => setShuffleProofOpen(false)}
       />
 
       {/* Offline Status & Toasts */}

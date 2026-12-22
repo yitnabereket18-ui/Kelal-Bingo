@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'yitnabereket18@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidHallId(val) {
+      return val is string && val.size() >= 1 && val.size() <= 32 &&
+        val.matches('^(\\*|HB-[A-Z0-9]{4}-[A-Z0-9]{4})$');
+    }
+
+    // -----------------------------------------------------------------------
+    // Validation Blueprints (called on both create and update)
+    // -----------------------------------------------------------------------
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidRedeemedPackage(data) {
+      return data.keys().hasAll(['pkgId', 'kind', 'hallId', 'ownerUid', 'redeemedBy', 'summary', 'redeemedAt']) &&
+        data.keys().hasOnly(['pkgId', 'kind', 'hallId', 'ownerUid', 'redeemedBy', 'summary', 'redeemedAt']) &&
+        data.pkgId is string && data.pkgId.size() >= 4 && data.pkgId.size() <= 64 && data.pkgId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.kind in ['kmtf', 'bmn', 'code', 'hba'] &&
+        isValidHallId(data.hallId) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerUid == request.auth.uid &&
+        data.redeemedBy is string && data.redeemedBy.size() >= 1 && data.redeemedBy.size() <= 64 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+        data.redeemedAt is timestamp;
+    }
+
+    function isValidIssuedPackageLog(data) {
+      return data.keys().hasAll(['pkgId', 'kind', 'targetUsername', 'hallId', 'summary', 'codeOrFileName', 'issuerUid', 'issuedAt']) &&
+        data.keys().hasOnly(['pkgId', 'kind', 'targetUsername', 'hallId', 'commissionNote', 'summary', 'codeOrFileName', 'issuerUid', 'issuedAt']) &&
+        data.pkgId is string && data.pkgId.size() >= 4 && data.pkgId.size() <= 64 && data.pkgId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.kind in ['kmtf', 'bmn', 'code', 'hba'] &&
+        data.targetUsername is string && data.targetUsername.size() >= 1 && data.targetUsername.size() <= 64 &&
+        isValidHallId(data.hallId) &&
+        (!('commissionNote' in data) || (data.commissionNote is string && data.commissionNote.size() <= 160)) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+        data.codeOrFileName is string && data.codeOrFileName.size() >= 1 && data.codeOrFileName.size() <= 120 &&
+        data.issuerUid is string && data.issuerUid.size() >= 1 && data.issuerUid.size() <= 128 && data.issuerUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.issuedAt is timestamp;
+    }
+
+    function isValidRoundReport(data) {
+      return data.keys().hasAll([
+        'id', 'roundNumber', 'dateKey', 'timestampIso',
+        'stakePerCard', 'playerCount', 'totalPot', 'deductionPercent',
+        'houseIncome', 'winnerPayout', 'winningCardId', 'winningCardIds',
+        'payoutMode', 'payoutPerWinner', 'winningPattern', 'patternMode',
+        'ballsCalled', 'operatorUsername', 'hallId', 'ownerUid', 'createdAt'
+      ]) &&
+        data.keys().hasOnly([
+          'id', 'roundNumber', 'dateKey', 'timestampIso',
+          'stakePerCard', 'playerCount', 'totalPot', 'deductionPercent',
+          'houseIncome', 'winnerPayout', 'winningCardId', 'winningCardIds',
+          'payoutMode', 'payoutPerWinner', 'winningPattern', 'patternMode',
+          'ballsCalled', 'operatorUsername', 'hallId', 'ownerUid', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() >= 2 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 1000000 &&
+        data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.timestampIso is string && data.timestampIso.size() >= 10 && data.timestampIso.size() <= 40 &&
+        data.stakePerCard is number && data.stakePerCard >= 0 && data.stakePerCard <= 1000000 &&
+        data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 500 &&
+        data.totalPot is number && data.totalPot >= 0 && data.totalPot <= 500000000 &&
+        data.deductionPercent is number && data.deductionPercent >= 0 && data.deductionPercent <= 100 &&
+        data.houseIncome is number && data.houseIncome >= 0 && data.houseIncome <= 500000000 &&
+        data.winnerPayout is number && data.winnerPayout >= 0 && data.winnerPayout <= 500000000 &&
+        data.winningCardId is int && data.winningCardId >= 1 && data.winningCardId <= 200 &&
+        data.winningCardIds is list && data.winningCardIds.size() >= 1 && data.winningCardIds.size() <= 50 && data.winningCardIds[0] is int &&
+        data.payoutMode in ['single', 'split'] &&
+        data.payoutPerWinner is number && data.payoutPerWinner >= 0 && data.payoutPerWinner <= 500000000 &&
+        data.winningPattern is string && data.winningPattern.size() >= 1 && data.winningPattern.size() <= 80 &&
+        data.patternMode in ['any_line', 'line_or_corners', 'full_house'] &&
+        data.ballsCalled is int && data.ballsCalled >= 1 && data.ballsCalled <= 75 &&
+        data.operatorUsername is string && data.operatorUsername.size() >= 1 && data.operatorUsername.size() <= 64 &&
+        isValidHallId(data.hallId) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerUid == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // /admins/{userId} — Developer admin registry
+    // -----------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminMember(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidAdminMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().grantedAt == existing().grantedAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // -----------------------------------------------------------------------
+    // /redeemedPackages/{pkgId} — Immutable Anti-Replay Package Registry
+    // -----------------------------------------------------------------------
+    match /redeemedPackages/{pkgId} {
+      allow get: if isVerified() && isValidId(pkgId);
+      allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(pkgId) && isValidRedeemedPackage(incoming()) &&
+        incoming().pkgId == pkgId &&
+        incoming().redeemedAt == request.time;
+      // Terminal immutable proof: never allow updating or deleting redeemed records
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // /issuedPackages/{pkgId} — Developer-Only Sales & Issuance Ledger
+    // -----------------------------------------------------------------------
+    match /issuedPackages/{pkgId} {
+      allow get: if isAdmin() && isValidId(pkgId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(pkgId) && isValidIssuedPackageLog(incoming()) &&
+        incoming().pkgId == pkgId &&
+        incoming().issuerUid == request.auth.uid &&
+        incoming().issuedAt == request.time;
+      allow update: if isAdmin() && isValidId(pkgId) && isValidIssuedPackageLog(incoming()) &&
+        incoming().pkgId == existing().pkgId &&
+        incoming().issuerUid == existing().issuerUid &&
+        incoming().issuedAt == existing().issuedAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['commissionNote', 'summary']);
+      allow delete: if isAdmin() && isValidId(pkgId);
+    }
+
+    // -----------------------------------------------------------------------
+    // /roundReports/{roundId} — Immutable Round Ledger Backup
+    // -----------------------------------------------------------------------
+    match /roundReports/{roundId} {
+      allow get: if isVerified() && isValidId(roundId) && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(roundId) && isValidRoundReport(incoming()) &&
+        incoming().id == roundId &&
+        incoming().createdAt == request.time;
+      // Completed round reports are immutable
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(roundId) && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+    }
+  }
+}

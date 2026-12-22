@@ -1,64 +1,26 @@
 import { BINGO_LETTERS, LETTER_RANGES } from '../data/constants';
+import officialDeckData from '../data/officialDeck.json';
 import { Cartela, DeckValidationIssue, DeckValidationReport, WinPatternMode, WinnerCheckResult } from '../types/bingo';
 
-/** Deterministic PRNG (Mulberry32) so default 200-card deck is consistent on every device offline */
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+export const OFFICIAL_DECK_FORMAT = officialDeckData.format;
+export const OFFICIAL_DECK_VERSION = officialDeckData.version;
+
+const FROZEN_OFFICIAL_DECK: readonly Cartela[] = (officialDeckData.cards as Cartela[]).map((card) => ({
+  id: card.id,
+  grid: card.grid.map((row) => [...row]),
+}));
+
+function cloneCard(card: Cartela): Cartela {
+  return {
+    id: card.id,
+    grid: card.grid.map((row) => [...row]),
   };
 }
 
-function pickUnique(min: number, max: number, count: number, rand: () => number): number[] {
-  const pool: number[] = [];
-  for (let n = min; n <= max; n++) pool.push(n);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, count);
-}
-
-let cachedDefaultDeck: Cartela[] | null = null;
-
-/** Generate a guaranteed-unique, zero-error 200-card 75-ball Bingo deck */
+/** Return cloned cards from the single fixed official 200-card Bingo deck */
 export function getDefaultDeck(total = 200): Cartela[] {
-  if (cachedDefaultDeck && cachedDefaultDeck.length === total) {
-    return cachedDefaultDeck;
-  }
-  const rand = mulberry32(20261221);
-  const seenSignatures = new Set<string>();
-  const deck: Cartela[] = [];
-
-  for (let id = 1; id <= total; id++) {
-    let grid: number[][] = [];
-    let attempts = 0;
-    while (attempts < 20) {
-      attempts++;
-      const cols = BINGO_LETTERS.map((letter) => {
-        const [min, max] = LETTER_RANGES[letter];
-        return pickUnique(min, max, 5, rand);
-      });
-      grid = Array.from({ length: 5 }, (_, row) =>
-        Array.from({ length: 5 }, (_, col) => (row === 2 && col === 2 ? 0 : cols[col][row])),
-      );
-      const sig = grid.flat().join(',');
-      if (!seenSignatures.has(sig)) {
-        seenSignatures.add(sig);
-        break;
-      }
-    }
-    deck.push({ id, grid });
-  }
-
-  if (total === 200) {
-    cachedDefaultDeck = deck;
-  }
-  return deck;
+  const safeTotal = Math.max(1, Math.min(FROZEN_OFFICIAL_DECK.length, total));
+  return FROZEN_OFFICIAL_DECK.slice(0, safeTotal).map(cloneCard);
 }
 
 /** Validate any cartela deck against standard 75-ball Bingo rules */

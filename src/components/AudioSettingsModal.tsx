@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Coins,
+  Mic,
   Music2,
   Play,
   Scissors,
@@ -31,6 +32,7 @@ interface AudioSettingsModalProps {
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenAudioSlicer: () => void;
+  onOpenVoiceRecorder?: () => void;
   onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
   settings,
   onUpdateSettings,
   onOpenAudioSlicer,
+  onOpenVoiceRecorder,
   onClose,
 }) => {
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
@@ -248,17 +251,32 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-extrabold">Voice Pack</div>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAudioSlicer();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer"
-              >
-                <Scissors className="h-3.5 w-3.5" />
-                Open MP3 Slicer ({customCount} custom)
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAudioSlicer();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                >
+                  <Scissors className="h-3.5 w-3.5" />
+                  MP3 Slicer ({customCount})
+                </button>
+                {onOpenVoiceRecorder && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenVoiceRecorder();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-red-500 cursor-pointer"
+                  >
+                    <Mic className="h-3.5 w-3.5" />
+                    Record Pack
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
