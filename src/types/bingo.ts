@@ -142,6 +142,18 @@ export interface LedgerEntry {
   balanceAfter: number;
   reference: string;
   note: string;
+  seq?: number;
+  username?: string;
+  prevHash?: string;
+  hash?: string;
+  deviceSig?: string;
+}
+
+export interface LedgerAnchor {
+  maxSeq: number;
+  headHash: string;
+  balanceByUser: Record<string, number>;
+  updatedAt: string;
 }
 
 export interface UsedPackageRecord {
@@ -235,6 +247,7 @@ export interface AppSettings {
   autoAlertOnWin: boolean;
   autoPauseOnWin: boolean;
   manualCallingEnabled: boolean;
+  language?: 'en' | 'am';
 }
 
 export interface WinnerCheckResult {

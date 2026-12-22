@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
+  Database,
   HardDriveDownload,
-  KeyRound,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Wifi,
   WifiOff,
-  AlertTriangle,
+  XCircle,
 } from 'lucide-react';
-import { ARADA_CLIP_MANIFEST_URL } from '../data/constants';
+import { ARADA_CLIP_MANIFEST_URL, THEME_PRESETS, appAssetUrl } from '../data/constants';
 import { countCachedTtsClips, listCustomClipKeys } from '../utils/audioEngine';
-import { getCachedKeyFingerprint, syncDeveloperPublicKey } from '../utils/packageCrypto';
+import { idbHealthCheck } from '../utils/indexedDb';
+import {
+  getCachedKeyFingerprint,
+  hasBuiltInDeveloperPublicKey,
+  syncDeveloperPublicKey,
+} from '../utils/packageCrypto';
 
 interface OfflineDiagnosticsCardProps {
   hallId: string;
@@ -20,23 +26,33 @@ interface OfflineDiagnosticsCardProps {
   onNotify: (text: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
-type CheckState = 'pass' | 'warn' | 'fail' | 'idle';
+type CheckState = 'pass' | 'warn' | 'fail';
 
 interface DiagnosticsReport {
   checkedAt: number;
   online: boolean;
-  swStatus: CheckState;
+  offlineReady: boolean;
+  missingReasons: string[];
+  swActive: boolean;
   swSummary: string;
   cacheBuckets: number;
   cacheEntries: number;
-  audioStatus: CheckState;
-  aradaClipCount: number;
+  aradaCached: number;
+  aradaTotal: number;
+  themeImagesCached: number;
+  themeImagesTotal: number;
+  fontsCached: number;
   customClipCount: number;
   cachedTtsCount: number;
+  idbOk: boolean;
+  idbSummary: string;
+  quotaLabel: string | null;
   cryptoStatus: CheckState;
   cryptoSummary: string;
   keyFingerprint: string | null;
 }
+
+const REQUIRED_THEME_IMAGES = THEME_PRESETS.map((t) => t.image).filter((x): x is string => Boolean(x));
 
 async function runOfflineCryptoSelfTest(): Promise<{ state: CheckState; summary: string }> {
   if (typeof window === 'undefined' || !window.crypto?.subtle) {
@@ -46,28 +62,28 @@ async function runOfflineCryptoSelfTest(): Promise<{ state: CheckState; summary:
     const pair = await window.crypto.subtle.generateKey(
       { name: 'ECDSA', namedCurve: 'P-256' },
       false,
-      ['sign', 'verify']
+      ['sign', 'verify'],
     );
     const enc = new TextEncoder();
-    const payload = enc.encode('happy-bingo-offline-integrity-check');
-    const tampered = enc.encode('happy-bingo-offline-integrity-tampered');
+    const payload = enc.encode('kelal-bingo-offline-integrity-check');
+    const tampered = enc.encode('kelal-bingo-offline-integrity-tampered');
 
     const sig = await window.crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' },
       pair.privateKey,
-      payload
+      payload,
     );
     const validOk = await window.crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       pair.publicKey,
       sig,
-      payload
+      payload,
     );
     const tamperRejected = !(await window.crypto.subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       pair.publicKey,
       sig,
-      tampered
+      tampered,
     ));
 
     if (validOk && tamperRejected) {
@@ -76,7 +92,7 @@ async function runOfflineCryptoSelfTest(): Promise<{ state: CheckState; summary:
         summary: 'ECDSA P-256 signature verification & tamper rejection passed offline',
       };
     }
-    return { state: 'fail', summary: 'Integrity check failed unexpected verification result' };
+    return { state: 'fail', summary: 'Integrity check produced unexpected verification result' };
   } catch (err) {
     return {
       state: 'fail',
@@ -85,16 +101,21 @@ async function runOfflineCryptoSelfTest(): Promise<{ state: CheckState; summary:
   }
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
   hallId,
   usedPackageCount,
   onNotify,
 }) => {
   const [online, setOnline] = useState<boolean>(
-    typeof navigator !== 'undefined' ? navigator.onLine : true
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [running, setRunning] = useState(false);
-  const [syncingKey, setSyncingKey] = useState(false);
   const [report, setReport] = useState<DiagnosticsReport | null>(null);
 
   useEffect(() => {
@@ -111,32 +132,34 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
   const runDiagnostics = useCallback(async (showToast = false) => {
     setRunning(true);
     try {
-      // 1. Service Worker & Cache API inspection
-      let swStatus: CheckState = 'warn';
-      let swSummary = 'Service worker not registered yet (active in production/installed builds)';
-      let cacheBuckets = 0;
-      let cacheEntries = 0;
+      const missingReasons: string[] = [];
 
+      // 1. Service Worker registration
+      let swActive = false;
+      let swSummary = 'Service worker not active yet (install or reload once online)';
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         try {
           const regs = await navigator.serviceWorker.getRegistrations();
           const activeReg = regs.find((r) => r.active);
           if (activeReg) {
-            swStatus = 'pass';
-            swSummary = `Active offline worker (${activeReg.active?.state ?? 'activated'})`;
+            swActive = true;
+            swSummary = `Active worker (${activeReg.active?.state ?? 'activated'})`;
           } else if (regs.length > 0) {
-            swStatus = 'warn';
-            swSummary = `Worker registered (${regs[0].installing ? 'installing' : 'waiting'})`;
+            swSummary = `Worker ${regs[0].installing ? 'installing' : 'waiting'} — reload to activate`;
           }
         } catch {
-          swStatus = 'warn';
           swSummary = 'Could not inspect service worker registrations';
         }
       } else {
-        swStatus = 'warn';
         swSummary = 'Service workers not supported in this browser';
       }
+      if (!swActive) missingReasons.push('Active service worker is missing');
 
+      // 2. Gather exact cached pathname set from Cache API
+      let cacheBuckets = 0;
+      let cacheEntries = 0;
+      const cachedPaths = new Set<string>();
+      const fontPaths = new Set<string>();
       if (typeof window !== 'undefined' && 'caches' in window) {
         try {
           const keys = await window.caches.keys();
@@ -145,67 +168,131 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
             const c = await window.caches.open(k);
             const items = await c.keys();
             cacheEntries += items.length;
-          }
-          if (swStatus !== 'pass' && cacheEntries > 0) {
-            swStatus = 'pass';
-            swSummary = `${cacheEntries} files cached across ${cacheBuckets} bucket(s)`;
+            for (const req of items) {
+              try {
+                const pathname = new URL(req.url).pathname;
+                cachedPaths.add(pathname);
+                if (/\.(woff2?|ttf)$/i.test(pathname)) {
+                  fontPaths.add(pathname);
+                }
+              } catch {
+                // ignore malformed url
+              }
+            }
           }
         } catch {
-          // ignore cache inspection failures in restricted contexts
+          // restricted context
         }
       }
 
-      // 2. Offline Audio Clips inspection
-      let aradaClipCount = 0;
+      // 3. Check ALL 76 Arada MP3 clips are actually stored in Cache API
+      let expectedClipPaths: string[] = [];
       try {
         const res = await fetch(ARADA_CLIP_MANIFEST_URL, { cache: 'default' });
         if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) aradaClipCount = data.length;
-          else if (Array.isArray(data?.clips)) aradaClipCount = data.clips.length;
-          else if (data && typeof data === 'object') aradaClipCount = Object.keys(data).length;
+          const data = (await res.json()) as { clips?: Array<{ url: string }> };
+          if (Array.isArray(data?.clips)) {
+            expectedClipPaths = data.clips.map((c) => appAssetUrl(c.url));
+          }
         }
       } catch {
-        aradaClipCount = 0;
+        expectedClipPaths = [];
       }
+
+      const aradaTotal = expectedClipPaths.length || 76;
+      let aradaCached = 0;
+      for (const clipPath of expectedClipPaths) {
+        if (cachedPaths.has(clipPath)) aradaCached += 1;
+      }
+      if (aradaCached < aradaTotal) {
+        missingReasons.push(`Voice clips cached: ${aradaCached}/${aradaTotal}`);
+      }
+
+      // 4. Check ALL theme background images are actually stored in Cache API
+      const themeImagesTotal = REQUIRED_THEME_IMAGES.length;
+      let themeImagesCached = 0;
+      for (const imgPath of REQUIRED_THEME_IMAGES) {
+        if (cachedPaths.has(imgPath)) themeImagesCached += 1;
+      }
+      if (themeImagesCached < themeImagesTotal) {
+        missingReasons.push(`Theme images cached: ${themeImagesCached}/${themeImagesTotal}`);
+      }
+
+      // 5. Check self-hosted fonts (.woff2) are stored in Cache API
+      const fontsCached = fontPaths.size;
+      if (fontsCached < 6) {
+        missingReasons.push(`Self-hosted fonts cached: ${fontsCached}/6`);
+      }
+
+      // 6. IndexedDB health & quota
+      const idb = await idbHealthCheck();
+      if (!idb.ok) {
+        missingReasons.push(`IndexedDB unavailable: ${idb.summary}`);
+      }
+      const quotaLabel =
+        idb.quotaUsedBytes !== null && idb.quotaLimitBytes !== null
+          ? `${formatBytes(idb.quotaUsedBytes)} / ${formatBytes(idb.quotaLimitBytes)}`
+          : null;
+
+      // 7. Extra audio counts (informational)
       const [customKeys, cachedTtsCount] = await Promise.all([
         listCustomClipKeys(),
         countCachedTtsClips(),
       ]);
-      const audioStatus: CheckState =
-        aradaClipCount >= 70 || customKeys.length > 0 ? 'pass' : 'warn';
 
-      // 3. Package Crypto Integrity self-test (100% offline)
+      // 8. Package Crypto Integrity (compile-time built-in public key)
+      await syncDeveloperPublicKey();
       const cryptoTest = await runOfflineCryptoSelfTest();
       const keyFingerprint = getCachedKeyFingerprint();
+      const hasBuiltInKey = hasBuiltInDeveloperPublicKey();
       const cryptoStatus: CheckState =
-        cryptoTest.state === 'pass'
-          ? keyFingerprint
-            ? 'pass'
-            : 'warn'
-          : 'fail';
-      const cryptoSummary = keyFingerprint
-        ? cryptoTest.summary
-        : `${cryptoTest.summary} · Public key not synced yet (connect once to cache it)`;
+        cryptoTest.state === 'fail' ? 'fail' : hasBuiltInKey && keyFingerprint ? 'pass' : 'warn';
+      const cryptoSummary =
+        cryptoTest.state === 'fail'
+          ? cryptoTest.summary
+          : hasBuiltInKey && keyFingerprint
+            ? `Built-in public key verified · ${cryptoTest.summary}`
+            : 'No compile-time public key bundled (set VITE_DEVELOPER_PUBLIC_KEY_JWK at build time)';
+
+      const offlineReady =
+        swActive &&
+        aradaTotal >= 76 &&
+        aradaCached === aradaTotal &&
+        themeImagesCached === themeImagesTotal &&
+        fontsCached >= 6 &&
+        idb.ok;
 
       setReport({
         checkedAt: Date.now(),
         online: typeof navigator !== 'undefined' ? navigator.onLine : true,
-        swStatus,
+        offlineReady,
+        missingReasons,
+        swActive,
         swSummary,
         cacheBuckets,
         cacheEntries,
-        audioStatus,
-        aradaClipCount,
+        aradaCached,
+        aradaTotal,
+        themeImagesCached,
+        themeImagesTotal,
+        fontsCached,
         customClipCount: customKeys.length,
         cachedTtsCount,
+        idbOk: idb.ok,
+        idbSummary: idb.summary,
+        quotaLabel,
         cryptoStatus,
         cryptoSummary,
         keyFingerprint,
       });
 
       if (showToast) {
-        onNotify('Offline diagnostics completed', cryptoStatus === 'fail' ? 'error' : 'success');
+        onNotify(
+          offlineReady
+            ? 'Offline Ready — all voice clips, images, fonts, and IndexedDB verified!'
+            : `Not offline ready yet (${missingReasons.length} item(s) missing)`,
+          offlineReady ? 'success' : 'error',
+        );
       }
     } finally {
       setRunning(false);
@@ -216,27 +303,12 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
     runDiagnostics(false);
   }, [runDiagnostics]);
 
-  const handleSyncKey = async () => {
-    setSyncingKey(true);
-    try {
-      const res = await syncDeveloperPublicKey();
-      if (res.ok && res.fingerprint) {
-        onNotify(`Developer public key cached (${res.fingerprint})`, 'success');
-      } else {
-        onNotify('Could not reach licensing server — using cached key if available', 'error');
-      }
-      await runDiagnostics(false);
-    } finally {
-      setSyncingKey(false);
-    }
-  };
-
-  const renderBadge = (state: CheckState) => {
+  const renderBadge = (state: CheckState, passText = 'Ready') => {
     if (state === 'pass') {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          Ready
+          {passText}
         </span>
       );
     }
@@ -251,7 +323,7 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
     return (
       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 dark:text-red-400">
         <ShieldAlert className="h-3.5 w-3.5" />
-        Issue
+        Missing
       </span>
     );
   };
@@ -262,10 +334,10 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
         <div>
           <h2 className="flex items-center gap-2 text-lg font-extrabold">
             <HardDriveDownload className="h-5 w-5 text-amber-500" />
-            Offline Diagnostics &amp; Integrity
+            Offline Ready Check &amp; Integrity
           </h2>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-            Verify service worker cache, offline audio packs, and package signature checks without internet.
+            Passes only when all 76 voice clips, all 6 theme images, all self-hosted fonts, the service worker, and IndexedDB are verified stored locally.
           </p>
         </div>
 
@@ -282,15 +354,6 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
           </span>
           <button
             type="button"
-            onClick={handleSyncKey}
-            disabled={syncingKey}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-bold hover:border-amber-500 disabled:opacity-50 cursor-pointer"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-amber-500" />
-            {syncingKey ? 'Syncing...' : 'Sync Key'}
-          </button>
-          <button
-            type="button"
             onClick={() => runDiagnostics(true)}
             disabled={running}
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
@@ -301,52 +364,107 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        {/* Service Worker & Cache */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold">Service Worker Cache</span>
-            {report ? renderBadge(report.swStatus) : null}
+      {/* Binary Offline Ready Banner */}
+      {report && (
+        <div
+          className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${
+            report.offlineReady
+              ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+              : 'border-amber-500/50 bg-amber-500/12 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            {report.offlineReady ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            )}
+            <div>
+              <div className="text-sm font-extrabold">
+                {report.offlineReady ? 'Offline Ready — Safe for Airplane Mode' : 'Not Offline Ready Yet'}
+              </div>
+              <p className="mt-0.5 text-xs opacity-90">
+                {report.offlineReady
+                  ? 'All required files are verified cached locally and IndexedDB is writable.'
+                  : report.missingReasons.join(' · ')}
+              </p>
+            </div>
           </div>
-          <div className="font-mono-num text-xl font-extrabold">
-            {report ? `${report.cacheEntries}` : '—'}{' '}
-            <span className="text-xs font-semibold text-[var(--fg-muted)]">cached files</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">
-            {report ? `${report.swSummary} · ${report.cacheBuckets} cache bucket(s)` : 'Inspecting offline storage...'}
-          </p>
         </div>
+      )}
 
-        {/* Offline Audio Assets */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-2">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+        {/* Voice Clips */}
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold">Offline Audio Clips</span>
-            {report ? renderBadge(report.audioStatus) : null}
-          </div>
-          <div className="font-mono-num text-xl font-extrabold">
-            {report ? `${report.aradaClipCount}` : '—'}{' '}
-            <span className="text-xs font-semibold text-[var(--fg-muted)]">Arada clips</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">
+            <span className="text-xs font-extrabold">Voice Clips</span>
             {report
-              ? `Amharic Female MP3: ${report.customClipCount} · Cached HD voices: ${report.cachedTtsCount}`
-              : 'Counting local audio assets...'}
+              ? renderBadge(report.aradaCached === report.aradaTotal && report.aradaTotal >= 76 ? 'pass' : 'fail')
+              : null}
+          </div>
+          <div className="font-mono-num text-xl font-extrabold">
+            {report ? `${report.aradaCached}/${report.aradaTotal}` : '—'}
+          </div>
+          <p className="text-[11px] text-[var(--fg-muted)]">
+            {report
+              ? `Custom: ${report.customClipCount} · Cached HD: ${report.cachedTtsCount}`
+              : 'Checking cache...'}
           </p>
         </div>
 
-        {/* Package Verification Integrity */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-2">
+        {/* Images & Fonts */}
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold">Package Integrity</span>
-            {report ? renderBadge(report.cryptoStatus) : null}
+            <span className="text-xs font-extrabold">Images &amp; Fonts</span>
+            {report
+              ? renderBadge(
+                  report.themeImagesCached === report.themeImagesTotal && report.fontsCached >= 6
+                    ? 'pass'
+                    : 'fail',
+                )
+              : null}
           </div>
-          <div className="flex items-center gap-1.5 font-mono-num text-sm font-extrabold">
+          <div className="font-mono-num text-xl font-extrabold">
+            {report ? `${report.themeImagesCached}/${report.themeImagesTotal}` : '—'}{' '}
+            <span className="text-xs font-semibold text-[var(--fg-muted)]">img</span> ·{' '}
+            {report ? `${report.fontsCached}` : '—'}{' '}
+            <span className="text-xs font-semibold text-[var(--fg-muted)]">fonts</span>
+          </div>
+          <p className="text-[11px] text-[var(--fg-muted)]">
+            {report ? `${report.cacheEntries} total cached entries` : 'Inspecting Cache API...'}
+          </p>
+        </div>
+
+        {/* Service Worker & IndexedDB */}
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 text-xs font-extrabold">
+              <Database className="h-3.5 w-3.5 text-sky-500" />
+              Storage &amp; SW
+            </span>
+            {report ? renderBadge(report.swActive && report.idbOk ? 'pass' : 'fail') : null}
+          </div>
+          <div className="text-xs font-bold leading-snug">
+            {report ? (report.idbOk ? 'IndexedDB OK' : 'IndexedDB Error') : '—'}
+          </div>
+          <p className="text-[11px] text-[var(--fg-muted)]">
+            {report ? `${report.swSummary}${report.quotaLabel ? ` · ${report.quotaLabel}` : ''}` : 'Testing database...'}
+          </p>
+        </div>
+
+        {/* Built-in Public Key & Crypto */}
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold">Signing Key</span>
+            {report ? renderBadge(report.cryptoStatus, 'Built-in') : null}
+          </div>
+          <div className="flex items-center gap-1.5 font-mono-num text-xs font-extrabold">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
             <span className="truncate">
-              {report?.keyFingerprint ? report.keyFingerprint : 'No cached key'}
+              {report?.keyFingerprint ? report.keyFingerprint : 'Unset at build'}
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-[var(--fg-muted)]">
+          <p className="text-[11px] text-[var(--fg-muted)]">
             {report ? report.cryptoSummary : 'Running Web Crypto self-test...'}
           </p>
         </div>

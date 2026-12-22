@@ -20,6 +20,8 @@ interface AdminGeneratorPageProps {
 interface AdminStatus {
   configuredViaEnv: boolean;
   needsSetup: boolean;
+  setupTokenRequired?: boolean;
+  claimingDisabledInProd?: boolean;
   keyFingerprint: string;
   ephemeralKey: boolean;
 }
@@ -42,6 +44,7 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
 
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmInput, setConfirmInput] = useState('');
+  const [setupTokenInput, setSetupTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -68,12 +71,16 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
   const handleClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     const pw = passwordInput.trim();
-    if (pw.length < 6) {
-      setAuthError('Choose a developer password of at least 6 characters.');
+    if (pw.length < 8) {
+      setAuthError('Choose a developer password of at least 8 characters.');
       return;
     }
     if (pw !== confirmInput.trim()) {
       setAuthError('Passwords do not match.');
+      return;
+    }
+    if (status?.setupTokenRequired && !setupTokenInput.trim()) {
+      setAuthError('Enter the DEVELOPER_SETUP_TOKEN configured on the server.');
       return;
     }
     setBusy(true);
@@ -82,7 +89,10 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
       const res = await fetch('/api/admin/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pw }),
+        body: JSON.stringify({
+          password: pw,
+          ...(setupTokenInput.trim() ? { setupToken: setupTokenInput.trim() } : {}),
+        }),
       });
       const data = (await res.json()) as { token?: string; error?: string };
       if (!res.ok || !data.token) {
@@ -92,6 +102,7 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
       setAuthToken(data.token);
       setPasswordInput('');
       setConfirmInput('');
+      setSetupTokenInput('');
       setStatus((prev) => (prev ? { ...prev, needsSetup: false } : prev));
       onNotify('Developer password saved and portal unlocked', 'success');
     } catch {
@@ -196,9 +207,23 @@ export const AdminGeneratorPage: React.FC<AdminGeneratorPageProps> = ({
                 </p>
 
                 <form onSubmit={handleClaim} className="mt-6 space-y-4">
+                  {status.setupTokenRequired && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">
+                        One-Time Setup Token
+                      </label>
+                      <input
+                        type="password"
+                        value={setupTokenInput}
+                        onChange={(e) => setSetupTokenInput(e.target.value)}
+                        placeholder="Enter DEVELOPER_SETUP_TOKEN"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2.5 text-sm font-semibold focus:border-[var(--brand)] focus:outline-none"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">
-                      New Developer Password (min 6 characters)
+                      New Developer Password (min 8 characters)
                     </label>
                     <input
                       type="password"

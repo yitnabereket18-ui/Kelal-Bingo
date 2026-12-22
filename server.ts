@@ -112,24 +112,98 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Developer Admin Authentication (Env Passkey or Atomic First-Run Claim)
+// 2. Persistent Server-Only Store & Rate Limiting (outside public/ and dist/)
+// ---------------------------------------------------------------------------
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
+const USED_PACKAGES_FILE = path.join(DATA_DIR, 'used-packages.json');
+
+function ensureDataDir() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+  } catch {
+    // Ignore if filesystem is read-only; falls back to in-memory only
+  }
+}
+
+function writeJsonAtomic(filePath: string, data: unknown) {
+  try {
+    ensureDataDir();
+    const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    console.warn(`[Store] Could not persist ${path.basename(filePath)}:`, err instanceof Error ? err.message : err);
+  }
+}
+
+function readJsonFile<T>(filePath: string): T | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function checkRateLimit(bucket: string, key: string, maxRequests: number, windowMs: number): boolean {
+  const fullKey = `${bucket}:${key}`;
+  const now = Date.now();
+  const rec = rateBuckets.get(fullKey);
+  if (!rec || rec.resetAt < now) {
+    if (rateBuckets.size > 10_000) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (v.resetAt < now) rateBuckets.delete(k);
+      }
+    }
+    rateBuckets.set(fullKey, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > maxRequests;
+}
+
+function getClientIp(req: Request): string {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+// ---------------------------------------------------------------------------
+// 3. Developer Admin Authentication (Env Passkey or Protected First-Run Claim)
 // ---------------------------------------------------------------------------
 interface ClaimedCredential {
   saltHex: string;
   hashHex: string;
+  claimedAt?: string;
 }
 
-let claimedAdminCredential: ClaimedCredential | null = null;
+let claimedAdminCredential: ClaimedCredential | null = (() => {
+  const loaded = readJsonFile<ClaimedCredential>(ADMIN_AUTH_FILE);
+  if (loaded && typeof loaded.saltHex === 'string' && typeof loaded.hashHex === 'string') {
+    return loaded;
+  }
+  return null;
+})();
+
 const revokedTokenIds = new Set<string>();
 const TOKEN_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 function getEnvPasskey(): string | null {
   const raw = process.env.DEVELOPER_ADMIN_PASSKEY?.trim();
-  return raw && raw.length >= 4 ? raw : null;
+  return raw && raw.length >= 8 ? raw : null;
+}
+
+function getEnvSetupToken(): string | null {
+  const raw = process.env.DEVELOPER_SETUP_TOKEN?.trim();
+  return raw && raw.length >= 8 ? raw : null;
 }
 
 function hashPasswordScrypt(password: string, saltHex: string): string {
-  return crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 32).toString('hex');
+  return crypto
+    .scryptSync(password, Buffer.from(saltHex, 'hex'), 32, { N: 16384, r: 8, p: 1 })
+    .toString('hex');
 }
 
 function issueAdminToken(): { token: string; expiresAt: string } {
@@ -193,14 +267,71 @@ function isLoginRateLimited(ip: string): boolean {
   return rec.count > 12;
 }
 
-// Track used recharge codes & packages server-side (bounded to prevent memory growth)
-const serverUsedPackages = new Map<string, string>();
+// Track used recharge codes & packages server-side (persisted to disk, bounded)
+const serverUsedPackages = new Map<string, string>(
+  Object.entries(readJsonFile<Record<string, string>>(USED_PACKAGES_FILE) || {}),
+);
+
 function recordServerUsedPackage(pkgId: string, hallId: string) {
   if (serverUsedPackages.size > 20000) {
     const firstKey = serverUsedPackages.keys().next().value;
     if (firstKey) serverUsedPackages.delete(firstKey);
   }
   serverUsedPackages.set(pkgId, `${hallId}|${new Date().toISOString()}`);
+  writeJsonAtomic(USED_PACKAGES_FILE, Object.fromEntries(serverUsedPackages.entries()));
+}
+
+function verifySignedPackagePayload(pkg: unknown): { ok: true; pkgId: string; hallId: string } | { ok: false; error: string } {
+  if (!pkg || typeof pkg !== 'object') {
+    return { ok: false, error: 'Missing signed package payload.' };
+  }
+  const p = pkg as Record<string, unknown>;
+  const format = typeof p.format === 'string' ? p.format : '';
+  const pkgId = typeof p.pkgId === 'string' ? p.pkgId.trim() : '';
+  const issuedAt = typeof p.issuedAt === 'string' ? p.issuedAt : '';
+  const signature = typeof p.signature === 'string' ? p.signature : '';
+  const hall = typeof p.hallId === 'string' && p.hallId.trim() ? p.hallId.trim().toUpperCase() : '*';
+  const expiresAt = typeof p.expiresAt === 'string' ? p.expiresAt : '';
+
+  if (p.alg !== 'ECDSA-P256' || !pkgId || !issuedAt || !signature) {
+    return { ok: false, error: 'Package is missing signature metadata.' };
+  }
+
+  let canonical = '';
+  if (format === 'HAPPY_BINGO_KMTF_V1') {
+    const targetUsername = typeof p.targetUsername === 'string' ? p.targetUsername : '';
+    const cartelaIds = Array.isArray(p.cartelaIds) ? p.cartelaIds.map(Number) : [];
+    if (!targetUsername || cartelaIds.length === 0) return { ok: false, error: 'Invalid .kmtf fields.' };
+    canonical = `KMTF2|${pkgId}|${issuedAt}|${targetUsername}|${hall}|${cartelaIds.join(',')}|${expiresAt}`;
+  } else if (format === 'HAPPY_BINGO_BMN_V1') {
+    const targetUsername = typeof p.targetUsername === 'string' ? p.targetUsername : '';
+    const coins = Number(p.coins);
+    if (!targetUsername || !Number.isFinite(coins) || coins <= 0) return { ok: false, error: 'Invalid .bmn fields.' };
+    canonical = `BMN2|${pkgId}|${issuedAt}|${targetUsername}|${hall}|${coins}|${expiresAt}`;
+  } else if (format === 'HAPPY_BINGO_HBA_V1') {
+    const username = typeof p.username === 'string' ? p.username : '';
+    const initialCoins = Number(p.initialCoins);
+    const initialCartelas = Array.isArray(p.initialCartelas) ? p.initialCartelas.map(Number) : [];
+    if (!username || !Number.isFinite(initialCoins) || initialCoins < 0) return { ok: false, error: 'Invalid .hba fields.' };
+    canonical = `HBA2|${pkgId}|${issuedAt}|${username}|${hall}|${initialCoins}|${initialCartelas.join(',')}`;
+  } else {
+    return { ok: false, error: 'Unsupported package format.' };
+  }
+
+  try {
+    const sigBuf = Buffer.from(signature, 'base64url');
+    if (sigBuf.length !== 64) return { ok: false, error: 'Invalid signature length.' };
+    const valid = crypto.verify(
+      'sha256',
+      Buffer.from(canonical, 'utf8'),
+      { key: SIGNING.publicKey, dsaEncoding: 'ieee-p1363' },
+      sigBuf,
+    );
+    if (!valid) return { ok: false, error: 'Package signature does not match this server key.' };
+    return { ok: true, pkgId, hallId: hall };
+  } catch {
+    return { ok: false, error: 'Could not verify package signature.' };
+  }
 }
 
 function normalizeHallId(raw: unknown): string {
@@ -209,6 +340,10 @@ function normalizeHallId(raw: unknown): string {
   if (!trimmed || trimmed === '*') return '*';
   if (/^HB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(trimmed)) return trimmed;
   return '*';
+}
+
+function isStrictHallId(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^HB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(raw.trim().toUpperCase());
 }
 
 function sanitizeNote(raw: unknown, maxLen = 120): string {
@@ -275,11 +410,6 @@ function pruneExpiredRooms() {
   for (const [code, rec] of liveRooms.entries()) {
     if (rec.expiresAt < now) liveRooms.delete(code);
   }
-  while (liveRooms.size >= MAX_ROOMS) {
-    const oldest = liveRooms.keys().next().value;
-    if (!oldest) break;
-    liveRooms.delete(oldest);
-  }
 }
 
 function generateRoomCode(): string {
@@ -331,27 +461,57 @@ async function startServer() {
   // ---- Developer Admin Auth Routes ----
   app.get('/api/admin/status', (_req, res) => {
     const configuredViaEnv = getEnvPasskey() !== null;
+    const setupTokenRequired = getEnvSetupToken() !== null;
+    const claimingDisabledInProd = isProd && !configuredViaEnv && !setupTokenRequired;
     res.json({
       configuredViaEnv,
-      needsSetup: !configuredViaEnv && claimedAdminCredential === null,
+      needsSetup: !configuredViaEnv && claimedAdminCredential === null && !claimingDisabledInProd,
+      setupTokenRequired,
+      claimingDisabledInProd,
       keyFingerprint: SIGNING.keyFingerprint,
       ephemeralKey: SIGNING.ephemeral,
+      usedPackagesCount: serverUsedPackages.size,
     });
   });
 
   app.post('/api/admin/claim', (req, res) => {
+    const ip = getClientIp(req);
+    if (checkRateLimit('admin_claim', ip, 10, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many setup attempts. Please wait and try again.' });
+      return;
+    }
     if (getEnvPasskey() !== null || claimedAdminCredential !== null) {
       res.status(409).json({ error: 'Developer password is already configured.' });
       return;
     }
+    const envSetupToken = getEnvSetupToken();
+    if (envSetupToken !== null) {
+      const provided =
+        typeof req.body?.setupToken === 'string'
+          ? req.body.setupToken.trim()
+          : typeof req.headers['x-setup-token'] === 'string'
+            ? req.headers['x-setup-token'].trim()
+            : '';
+      if (!provided || !safeEqual(provided, envSetupToken)) {
+        res.status(403).json({ error: 'Valid DEVELOPER_SETUP_TOKEN is required to claim first-run setup.' });
+        return;
+      }
+    } else if (isProd) {
+      res.status(403).json({
+        error: 'First-run claiming is disabled in production. Set DEVELOPER_ADMIN_PASSKEY or DEVELOPER_SETUP_TOKEN.',
+      });
+      return;
+    }
+
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-    if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'Developer password must be between 6 and 128 characters.' });
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ error: 'Developer password must be between 8 and 128 characters.' });
       return;
     }
     const saltHex = crypto.randomBytes(16).toString('hex');
     const hashHex = hashPasswordScrypt(password, saltHex);
-    claimedAdminCredential = { saltHex, hashHex };
+    claimedAdminCredential = { saltHex, hashHex, claimedAt: new Date().toISOString() };
+    writeJsonAtomic(ADMIN_AUTH_FILE, claimedAdminCredential);
     const session = issueAdminToken();
     res.json({ ok: true, ...session });
   });
@@ -551,6 +711,10 @@ async function startServer() {
 
   // ---- Server Verification for Compact Recharge Codes & Online Replay Guard ----
   app.post('/api/packages/verify-code', (req, res) => {
+    if (checkRateLimit('verify_code', getClientIp(req), 20, 5 * 60 * 1000)) {
+      res.status(429).json({ ok: false, error: 'Too many code verification attempts. Please wait.' });
+      return;
+    }
     const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
     const clientHallId = normalizeHallId(req.body?.hallId);
     const normalized = rawCode.trim().toUpperCase().replace(/\s+/g, '');
@@ -603,23 +767,61 @@ async function startServer() {
   });
 
   app.post('/api/packages/mark-used', (req, res) => {
-    const pkgId = typeof req.body?.pkgId === 'string' ? req.body.pkgId.trim().slice(0, 64) : '';
-    const hallId = normalizeHallId(req.body?.hallId);
-    if (!pkgId) {
-      res.status(400).json({ error: 'Missing package ID.' });
+    if (checkRateLimit('mark_used', getClientIp(req), 30, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many requests. Please wait.' });
       return;
     }
-    if (serverUsedPackages.has(pkgId)) {
+    if (!isStrictHallId(req.body?.hallId)) {
+      res.status(400).json({ error: 'A valid Hall Device ID (HB-XXXX-XXXX) is required.' });
+      return;
+    }
+    const hallId = req.body.hallId.trim().toUpperCase();
+
+    // Allow either authenticated developer Bearer token OR cryptographically verified signed package payload
+    const authHeader = req.headers.authorization;
+    const isDevAuthed =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ') && verifyAdminToken(authHeader.slice(7).trim()).ok;
+
+    let verifiedPkgId = '';
+    if (isDevAuthed) {
+      const rawId = typeof req.body?.pkgId === 'string' ? req.body.pkgId.trim().slice(0, 64) : '';
+      if (!/^(KMTF|BMN|HBA|CODE2)-[A-Z0-9-]+$/.test(rawId)) {
+        res.status(400).json({ error: 'Invalid package ID format.' });
+        return;
+      }
+      verifiedPkgId = rawId;
+    } else {
+      const verified = verifySignedPackagePayload(req.body?.pkg);
+      if (!verified.ok) {
+        res.status(403).json({ error: `Refused unsigned mark-used request: ${verified.error}` });
+        return;
+      }
+      verifiedPkgId = verified.pkgId;
+    }
+
+    if (serverUsedPackages.has(verifiedPkgId)) {
       res.json({ ok: true, alreadyUsed: true });
       return;
     }
-    recordServerUsedPackage(pkgId, hallId);
+    recordServerUsedPackage(verifiedPkgId, hallId);
     res.json({ ok: true, alreadyUsed: false });
   });
 
   // ---- Read-Only Live Spectator Room Endpoints ----
   app.post('/api/live/create', (req, res) => {
+    if (checkRateLimit('live_create', getClientIp(req), 15, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many live rooms created recently. Please wait.' });
+      return;
+    }
+    if (!isStrictHallId(req.body?.hallId)) {
+      res.status(400).json({ error: 'A valid Hall Device ID (HB-XXXX-XXXX) is required to open a live room.' });
+      return;
+    }
     pruneExpiredRooms();
+    if (liveRooms.size >= MAX_ROOMS) {
+      res.status(429).json({ error: 'Live spectator room capacity reached. Try again later.' });
+      return;
+    }
     const roomCode = generateRoomCode();
     const hostSecret = crypto.randomBytes(24).toString('hex');
     const hallName = sanitizeNote(req.body?.hallName, 60) || 'Happy Bingo';
@@ -658,8 +860,14 @@ async function startServer() {
   });
 
   app.post('/api/live/update', (req, res) => {
+    if (checkRateLimit('live_update', getClientIp(req), 180, 60 * 1000)) {
+      res.status(429).json({ error: 'Rate limit exceeded for live updates.' });
+      return;
+    }
     const roomCode = typeof req.body?.roomCode === 'string' ? req.body.roomCode.trim().toUpperCase() : '';
-    const hostSecret = typeof req.body?.hostSecret === 'string' ? req.body.hostSecret.trim() : '';
+    const authHeader = req.headers.authorization;
+    const bearerSecret = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const hostSecret = bearerSecret || (typeof req.body?.hostSecret === 'string' ? req.body.hostSecret.trim() : '');
     const rec = liveRooms.get(roomCode);
     if (!rec || rec.expiresAt < Date.now()) {
       res.status(404).json({ error: 'Live room not found or expired.' });
@@ -726,6 +934,10 @@ async function startServer() {
   });
 
   app.get('/api/live/:roomCode', (req, res) => {
+    if (checkRateLimit('live_get', getClientIp(req), 240, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many requests.' });
+      return;
+    }
     const roomCode = (req.params.roomCode || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(roomCode)) {
       res.status(400).json({ error: 'Invalid room code.' });
@@ -750,6 +962,10 @@ async function startServer() {
 
   // Server-side realistic Amharic / English TTS proxy via Gemini 3.8 Flash-Lite TTS
   app.post('/api/tts', async (req, res) => {
+    if (checkRateLimit('tts', getClientIp(req), 60, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many voice requests. Please slow down.' });
+      return;
+    }
     if (!audioAi) {
       res.status(503).json({ error: 'Natural HD voice synthesis is not configured on this server.' });
       return;

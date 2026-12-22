@@ -138,16 +138,20 @@ function checkHallMatch(pkgHallId: string | undefined, activeHallId: string): bo
   return locked === activeHallId.trim().toUpperCase();
 }
 
-/** Notify server that a package ID was redeemed (best-effort online replay guard) */
-export async function markPackageUsedOnServer(pkgId: string, hallId: string): Promise<void> {
+/** Notify server that a signed package was redeemed (server verifies signature before recording replay guard) */
+export async function markPackageUsedOnServer(
+  pkgId: string,
+  hallId: string,
+  signedPkg?: CartelaUnlockPackage | CoinRechargePackage | ActivationPackage,
+): Promise<void> {
   try {
     await fetch('/api/packages/mark-used', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pkgId, hallId }),
+      body: JSON.stringify({ pkgId, hallId, pkg: signedPkg }),
     });
   } catch {
-    // Offline mode keeps local replay protection in localStorage
+    // Offline mode keeps local replay protection in IndexedDB
   }
 }
 

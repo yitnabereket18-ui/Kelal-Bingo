@@ -1,25 +1,54 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Coins, Menu, X } from 'lucide-react';
-import { AdminGeneratorPage } from './components/AdminGeneratorPage';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Coins, Globe, Menu, X } from 'lucide-react';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
-import { AudioSlicerModal } from './components/AudioSlicerModal';
 import { BetModal } from './components/BetModal';
 import { CallerBoard } from './components/CallerBoard';
-import { CartelaEditorModal } from './components/CartelaEditorModal';
 import { CartelaPickerModal } from './components/CartelaPickerModal';
 import { CartelaViewerModal } from './components/CartelaViewerModal';
 import { LoginScreen } from './components/LoginScreen';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { PrintableCartelasModal } from './components/PrintableCartelasModal';
 import { RechargeModal } from './components/RechargeModal';
-import { ReportsView } from './components/ReportsView';
-import { SessionStatsModal } from './components/SessionStatsModal';
-import { SettingsView } from './components/SettingsView';
-import { SpectatorPhoneView } from './components/SpectatorPhoneView';
-import { SpectatorQRModal } from './components/SpectatorQRModal';
-import { TvHallDisplay } from './components/TvHallDisplay';
-import { VoiceRecorderModal } from './components/VoiceRecorderModal';
 import { WinnerCheckerModal } from './components/WinnerCheckerModal';
+
+// Code-split heavy secondary views & modals to keep initial bundle lean on low-cost phones
+const AdminGeneratorPage = lazy(() =>
+  import('./components/AdminGeneratorPage').then((m) => ({ default: m.AdminGeneratorPage })),
+);
+const AudioSlicerModal = lazy(() =>
+  import('./components/AudioSlicerModal').then((m) => ({ default: m.AudioSlicerModal })),
+);
+const CartelaEditorModal = lazy(() =>
+  import('./components/CartelaEditorModal').then((m) => ({ default: m.CartelaEditorModal })),
+);
+const PrintableCartelasModal = lazy(() =>
+  import('./components/PrintableCartelasModal').then((m) => ({ default: m.PrintableCartelasModal })),
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView })),
+);
+const SessionStatsModal = lazy(() =>
+  import('./components/SessionStatsModal').then((m) => ({ default: m.SessionStatsModal })),
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+const SpectatorPhoneView = lazy(() =>
+  import('./components/SpectatorPhoneView').then((m) => ({ default: m.SpectatorPhoneView })),
+);
+const SpectatorQRModal = lazy(() =>
+  import('./components/SpectatorQRModal').then((m) => ({ default: m.SpectatorQRModal })),
+);
+const TvHallDisplay = lazy(() =>
+  import('./components/TvHallDisplay').then((m) => ({ default: m.TvHallDisplay })),
+);
+const StandaloneTvAudienceView = lazy(() =>
+  import('./components/StandaloneTvAudienceView').then((m) => ({
+    default: m.StandaloneTvAudienceView,
+  })),
+);
+const VoiceRecorderModal = lazy(() =>
+  import('./components/VoiceRecorderModal').then((m) => ({ default: m.VoiceRecorderModal })),
+);
 import { FIREBASE_ENABLED } from './firebase';
 import {
   checkPackageUsedInCloud,
@@ -32,6 +61,7 @@ import {
 } from './utils/cloudSync';
 import { THEME_PRESETS } from './data/constants';
 import {
+  ActivationPackage,
   ActiveGameSnapshot,
   AppSettings,
   AppView,
@@ -39,6 +69,8 @@ import {
   Cartela,
   GamePhase,
   IssuedPackageRecord,
+  LedgerAnchor,
+  LedgerEntry,
   RoundAuditEvent,
   RoundRecord,
   SessionStats,
@@ -92,14 +124,28 @@ import {
   verifyRechargeCodeOnline,
 } from './utils/packageCrypto';
 import { parsePhoneHashRoute, PhoneRoute } from './utils/qrLinks';
+import { getTranslations } from './utils/i18n';
+import {
+  TV_BROADCAST_CHANNEL,
+  type TvBroadcastPayload,
+} from './components/StandaloneTvAudienceView';
+import { normalizeRecoveredActiveGame } from './utils/indexedDb';
+import {
+  LedgerIntegrityReport,
+  appendSignedLedgerEntry,
+  verifyLedgerIntegrity,
+} from './utils/ledger';
 import {
   ensureSeedUsers,
   getOrCreateHallId,
   getTodayDateKey,
+  hydrateStorageFromIndexedDb,
   isUsingCustomDeck,
   loadActiveGame,
   loadDeck,
   loadIssuedPackages,
+  loadLedger,
+  loadLedgerAnchor,
   loadRounds,
   loadSessionUsername,
   loadSettings,
@@ -108,11 +154,14 @@ import {
   saveActiveGame,
   saveCustomDeck,
   saveIssuedPackages,
+  saveLedger,
+  saveLedgerAnchor,
   saveRounds,
   saveSessionUsername,
   saveSettings,
   saveUsedPackages,
   saveUsers,
+  subscribeStorageSaveErrors,
 } from './utils/storage';
 
 const ALL_75 = Array.from({ length: 75 }, (_, i) => i + 1);
@@ -129,11 +178,22 @@ export default function App() {
   const [rounds, setRounds] = useState<RoundRecord[]>(() => loadRounds());
   const [usedPackages, setUsedPackages] = useState<UsedPackageRecord[]>(() => loadUsedPackages());
   const [issuedPackages, setIssuedPackages] = useState<IssuedPackageRecord[]>(() => loadIssuedPackages());
+  const [ledger, setLedger] = useState<LedgerEntry[]>(() => loadLedger());
+  const [ledgerAnchor, setLedgerAnchor] = useState<LedgerAnchor | null>(() => loadLedgerAnchor());
+  const [ledgerIntegrity, setLedgerIntegrity] = useState<LedgerIntegrityReport | null>(null);
+  const [checkingLedger, setCheckingLedger] = useState(false);
 
-  const [hallId] = useState<string>(() => getOrCreateHallId());
+  const [hallId, setHallId] = useState<string>(() => getOrCreateHallId());
+  const [storageSaveError, setStorageSaveError] = useState<string | null>(null);
+  const [recoveryBanner, setRecoveryBanner] = useState<string | null>(null);
   const [view, setView] = useState<AppView>('play');
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(
     () => typeof window !== 'undefined' && window.location.hash.startsWith('#/admin'),
+  );
+  const [isTvAudienceRoute, setIsTvAudienceRoute] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.location.hash === '#tv' || window.location.hash.startsWith('#/tv')),
   );
   const [phoneRoute, setPhoneRoute] = useState<PhoneRoute>(
     () => (typeof window !== 'undefined' ? parsePhoneHashRoute(window.location.hash) : null),
@@ -145,10 +205,13 @@ export default function App() {
   const [liveRoomBusy, setLiveRoomBusy] = useState(false);
   const [liveRoomError, setLiveRoomError] = useState<string | null>(null);
 
-  // Sync URL hash for #/admin, #/watch/:room, and #/card/:id
+  // Sync URL hash for #/admin, #tv, #/watch/:room, and #/card/:id
   useEffect(() => {
     const onHashChange = () => {
       setIsAdminRoute(window.location.hash.startsWith('#/admin'));
+      setIsTvAudienceRoute(
+        window.location.hash === '#tv' || window.location.hash.startsWith('#/tv'),
+      );
       setPhoneRoute(parsePhoneHashRoute(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
@@ -159,12 +222,14 @@ export default function App() {
     stopAllVoice();
     window.location.hash = '#/admin';
     setIsAdminRoute(true);
+    setIsTvAudienceRoute(false);
     setPhoneRoute(null);
   };
 
   const closeAdminPage = () => {
     window.location.hash = '';
     setIsAdminRoute(false);
+    setIsTvAudienceRoute(false);
     setPhoneRoute(null);
   };
 
@@ -229,9 +294,23 @@ export default function App() {
     }, 3200);
   }, []);
 
-  // Boot accounts + recover active game snapshot
+  // Subscribe to IndexedDB / storage save errors so failures are always visible
   useEffect(() => {
-    (async () => {
+    return subscribeStorageSaveErrors((message) => {
+      setStorageSaveError(message);
+    });
+  }, []);
+
+  const reloadStateFromStorage = useCallback(
+    async (isInitialBoot: boolean) => {
+      await hydrateStorageFromIndexedDb();
+      setHallId(getOrCreateHallId());
+      setSettings(loadSettings());
+      setDeck(loadDeck());
+      setCustomDeckActive(isUsingCustomDeck());
+      setUsedPackages(loadUsedPackages());
+      setIssuedPackages(loadIssuedPackages());
+
       await ensureSeedUsers();
       const loadedUsers = loadUsers();
       setUsers(loadedUsers);
@@ -240,12 +319,22 @@ export default function App() {
         setActiveUsername(sess);
       }
 
+      const loadedLedger = loadLedger();
+      const loadedAnchor = loadLedgerAnchor();
+      setLedger(loadedLedger);
+      setLedgerAnchor(loadedAnchor);
+      void verifyLedgerIntegrity(loadedLedger, loadedUsers, loadedAnchor).then((rep) => {
+        setLedgerIntegrity(rep);
+      });
+
       const savedRounds = loadRounds();
+      setRounds(savedRounds);
       const maxRound = savedRounds.reduce((m, r) => Math.max(m, r.roundNumber), 0);
 
-      const snap = loadActiveGame();
+      const rawSnap = loadActiveGame();
+      const { snapshot: snap, recoveredWarning } = normalizeRecoveredActiveGame(rawSnap);
       if (snap && snap.phase !== 'PRE_GAME') {
-        setPhase(snap.phase === 'RUNNING' || snap.phase === 'SHUFFLING' ? 'PAUSED' : snap.phase);
+        setPhase(snap.phase);
         setSelectedCartelaIds(snap.selectedCartelaIds.filter((id) => !isCardBlocked(id)));
         setCalledNumbers(snap.calledNumbers);
         setRemainingNumbers(snap.remainingNumbers);
@@ -261,14 +350,31 @@ export default function App() {
         setFullShuffledOrder(snap.fullShuffledOrder);
         setCallLog(snap.callLog ?? []);
         setAuditLog(snap.auditLog ?? []);
+        if (isInitialBoot) {
+          setRecoveryBanner(
+            `Recovered active Round #${snap.roundNumber} (${snap.calledNumbers.length}/75 balls called, paused safely).${
+              recoveredWarning ? ` ${recoveredWarning}` : ''
+            }`,
+          );
+        }
       } else {
+        setPhase('PRE_GAME');
+        setCalledNumbers([]);
+        setRemainingNumbers(ALL_75);
         setRoundNumber(maxRound + 1);
+        if (recoveredWarning) setStorageSaveError(recoveredWarning);
       }
       setBooted(true);
-    })();
-  }, []);
+    },
+    [],
+  );
 
-  // Sync Tailwind v4 .dark class on <html>
+  // Boot accounts + hydrate IndexedDB + recover active game snapshot
+  useEffect(() => {
+    void reloadStateFromStorage(true);
+  }, [reloadStateFromStorage]);
+
+  // Sync Tailwind v4 .dark class on <html> & save settings only after IndexedDB hydration
   useEffect(() => {
     const root = document.documentElement;
     if (settings.colorMode === 'dark') {
@@ -276,8 +382,10 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    saveSettings(settings);
-  }, [settings]);
+    if (booted) {
+      saveSettings(settings);
+    }
+  }, [settings, booted]);
 
   // Pre-warm Arada voice clips and sync developer ECDSA public key on boot (Firebase disabled in Phase 1)
   useEffect(() => {
@@ -474,6 +582,63 @@ export default function App() {
     };
   }, [rounds]);
 
+  // Broadcast live read-only game state to any open `#tv` audience display tab (100% offline).
+  const tvSyncPayloadRef = useRef<TvBroadcastPayload | null>(null);
+  useEffect(() => {
+    if (isTvAudienceRoute) return;
+    const payload: TvBroadcastPayload = {
+      type: 'STATE_SYNC',
+      hallName: settings.hallName || 'Happy Bingo',
+      logoDataUrl: settings.customLogoDataUrl,
+      phase,
+      themeId: settings.themeId,
+      settings,
+      calledNumbers,
+      selectedCount: selectedCartelaIds.length,
+      stakePerCard,
+      deductionPercent: roundDeductionPct,
+      patternMode,
+      roundNumber,
+      liveWinners,
+      lastThreeRoundBallNumbers: Array.from(lastThreeRoundBallSet),
+    };
+    tvSyncPayloadRef.current = payload;
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(TV_BROADCAST_CHANNEL);
+      ch.postMessage(payload);
+      ch.close();
+    }
+  }, [
+    isTvAudienceRoute,
+    settings,
+    phase,
+    calledNumbers,
+    selectedCartelaIds.length,
+    stakePerCard,
+    roundDeductionPct,
+    patternMode,
+    roundNumber,
+    liveWinners,
+    lastThreeRoundBallSet,
+  ]);
+
+  useEffect(() => {
+    if (isTvAudienceRoute || typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(TV_BROADCAST_CHANNEL);
+    ch.onmessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === 'REQUEST_SYNC' && tvSyncPayloadRef.current) {
+        ch.postMessage(tvSyncPayloadRef.current);
+      }
+    };
+    return () => ch.close();
+  }, [isTvAudienceRoute]);
+
+  const handleCopyTvLink = () => {
+    const url = `${window.location.origin}${window.location.pathname}#tv`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    notify('TV Display link copied — open it in a new tab/window on the hall TV.', 'success');
+  };
+
   const sessionStats: SessionStats = useMemo(() => {
     const avgMs =
       ballCallIntervalsMs.length > 0
@@ -535,6 +700,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          hallId,
           hallName: settings.hallName || 'Happy Bingo',
           hallLogoDataUrl: settings.customLogoDataUrl,
         }),
@@ -547,7 +713,7 @@ export default function App() {
     } finally {
       setLiveRoomBusy(false);
     }
-  }, [settings.hallName, settings.customLogoDataUrl]);
+  }, [hallId, settings.hallName, settings.customLogoDataUrl]);
 
   const handleOpenSpectatorQR = useCallback(() => {
     setSpectatorQrOpen(true);
@@ -774,12 +940,70 @@ export default function App() {
     notify(`Welcome back, ${user.displayName}`, 'success');
   };
 
-  const handleCreateAccount = (newUser: UserAccount, pkgId?: string) => {
-    setUsers((prev) => {
-      const next = [...prev, newUser];
-      saveUsers(next);
-      return next;
-    });
+  const runLedgerCheck = useCallback(async () => {
+    setCheckingLedger(true);
+    try {
+      const rep = await verifyLedgerIntegrity(loadLedger(), loadUsers(), loadLedgerAnchor());
+      setLedgerIntegrity(rep);
+      if (!rep.ok) {
+        notify(`Ledger warning: ${rep.issues[0]?.message ?? 'Integrity mismatch detected.'}`, 'error');
+      }
+      return rep;
+    } finally {
+      setCheckingLedger(false);
+    }
+  }, [notify]);
+
+  const recordLedgerChange = useCallback(
+    async (
+      username: string,
+      type: LedgerEntry['type'],
+      amount: number,
+      balanceAfter: number,
+      reference: string,
+      note: string,
+      usersSnapshot: UserAccount[],
+    ) => {
+      const { nextLedger, nextAnchor } = await appendSignedLedgerEntry({
+        currentLedger: loadLedger(),
+        users: usersSnapshot,
+        username,
+        type,
+        amount,
+        balanceAfter,
+        reference,
+        note,
+      });
+      saveLedger(nextLedger);
+      saveLedgerAnchor(nextAnchor);
+      setLedger(nextLedger);
+      setLedgerAnchor(nextAnchor);
+      const rep = await verifyLedgerIntegrity(nextLedger, usersSnapshot, nextAnchor);
+      setLedgerIntegrity(rep);
+      return rep;
+    },
+    [],
+  );
+
+  const handleCreateAccount = async (
+    newUser: UserAccount,
+    pkgId?: string,
+    signedPkg?: ActivationPackage,
+  ) => {
+    const nextUsers = [...users, newUser];
+    saveUsers(nextUsers);
+    setUsers(nextUsers);
+
+    await recordLedgerChange(
+      newUser.username,
+      'activation',
+      newUser.balance,
+      newUser.balance,
+      pkgId || `LOCAL-INIT-${newUser.username}`,
+      `Account created (${newUser.role}) with ${newUser.balance} ETB & ${newUser.unlockedCartelas.length} cartelas`,
+      nextUsers,
+    );
+
     if (pkgId) {
       const rec: UsedPackageRecord = {
         pkgId,
@@ -793,7 +1017,7 @@ export default function App() {
         saveUsedPackages(next);
         return next;
       });
-      markPackageUsedOnServer(pkgId, hallId);
+      markPackageUsedOnServer(pkgId, hallId, signedPkg);
     }
     setActiveUsername(newUser.username);
     saveSessionUsername(newUser.username);
@@ -825,6 +1049,18 @@ export default function App() {
     }
     const econ = calculateRoundEconomics(stake, selectedCartelaIds.length, settings.deductionPercent);
     const deduction = econ.houseIncome;
+
+    // Verify signed append-only balance ledger before starting a money round
+    const integrity = await verifyLedgerIntegrity(loadLedger(), loadUsers(), loadLedgerAnchor());
+    setLedgerIntegrity(integrity);
+    if (!integrity.ok) {
+      notify(
+        `Cannot start round: balance ledger check failed (${integrity.issues[0]?.message ?? 'tamper/rollback detected'}). Open Settings to review.`,
+        'error',
+      );
+      return;
+    }
+
     if (deduction > activeUser.balance) {
       notify('Insufficient balance for house deduction.', 'error');
       return;
@@ -851,10 +1087,23 @@ export default function App() {
       detail: `Started round #${roundNumber} · ${selectedCartelaIds.length} cards · ${stake} ETB stake · hash ${commitHash.slice(0, 12)}`,
     };
 
-    updateUser(activeUser.username, (u) => ({
-      ...u,
-      balance: Math.max(0, u.balance - deduction),
-    }));
+    const nextBalance = Math.max(0, activeUser.balance - deduction);
+    const nextUsers = users.map((u) =>
+      u.username.toLowerCase() === activeUser.username.toLowerCase()
+        ? { ...u, balance: nextBalance }
+        : u,
+    );
+    saveUsers(nextUsers);
+    setUsers(nextUsers);
+    await recordLedgerChange(
+      activeUser.username,
+      'round_deduction',
+      -deduction,
+      nextBalance,
+      `R-${roundNumber}`,
+      `Round #${roundNumber} house fee (${selectedCartelaIds.length} cards × ${stake} ETB @ ${settings.deductionPercent}%)`,
+      nextUsers,
+    );
 
     setStakePerCard(stake);
     setRoundDeductionPct(settings.deductionPercent);
@@ -1116,10 +1365,23 @@ export default function App() {
     const nowIso = new Date().toISOString();
 
     if (refundAmount > 0) {
-      updateUser(activeUser.username, (u) => ({
-        ...u,
-        balance: u.balance + refundAmount,
-      }));
+      const nextBalance = activeUser.balance + refundAmount;
+      const nextUsers = users.map((u) =>
+        u.username.toLowerCase() === activeUser.username.toLowerCase()
+          ? { ...u, balance: nextBalance }
+          : u,
+      );
+      saveUsers(nextUsers);
+      setUsers(nextUsers);
+      void recordLedgerChange(
+        activeUser.username,
+        'refund',
+        refundAmount,
+        nextBalance,
+        `RC-${roundNumber}`,
+        `Refund for cancelled Round #${roundNumber}: ${reason}`,
+        nextUsers,
+      );
     }
 
     const cancelledAudit: RoundAuditEvent[] = [
@@ -1188,9 +1450,14 @@ export default function App() {
     notify('Board cleared and ready for a new round', 'info');
   };
 
-  // Developer-signed package redemption handlers with cloud anti-replay check
+  // Developer-signed package redemption handlers with cloud anti-replay check & signed ledger
   const handleRedeemCode = async (code: string) => {
     if (!activeUser) return { ok: false, message: 'Please sign in first.' };
+    const integrity = await verifyLedgerIntegrity(loadLedger(), loadUsers(), loadLedgerAnchor());
+    setLedgerIntegrity(integrity);
+    if (!integrity.ok) {
+      return { ok: false, message: 'Balance ledger integrity check failed. Review Settings before redeeming.' };
+    }
     const res = await verifyRechargeCodeOnline(code, hallId);
     if (!res.ok) return { ok: false, message: res.error };
     if (usedPkgIdSet.has(res.pkgId)) {
@@ -1200,7 +1467,23 @@ export default function App() {
     if (alreadyInCloud) {
       return { ok: false, message: 'This recharge code was already redeemed on another device.' };
     }
-    updateUser(activeUser.username, (u) => ({ ...u, balance: u.balance + res.coins }));
+    const nextBalance = activeUser.balance + res.coins;
+    const nextUsers = users.map((u) =>
+      u.username.toLowerCase() === activeUser.username.toLowerCase()
+        ? { ...u, balance: nextBalance }
+        : u,
+    );
+    saveUsers(nextUsers);
+    setUsers(nextUsers);
+    await recordLedgerChange(
+      activeUser.username,
+      'recharge_code',
+      res.coins,
+      nextBalance,
+      res.pkgId,
+      `Recharge code ${res.normalizedCode}`,
+      nextUsers,
+    );
     const rec: UsedPackageRecord = {
       pkgId: res.pkgId,
       kind: 'code',
@@ -1221,6 +1504,11 @@ export default function App() {
 
   const handleRedeemCoinFile = async (rawText: string, fileName: string) => {
     if (!activeUser) return { ok: false, message: 'Please sign in first.' };
+    const integrity = await verifyLedgerIntegrity(loadLedger(), loadUsers(), loadLedgerAnchor());
+    setLedgerIntegrity(integrity);
+    if (!integrity.ok) {
+      return { ok: false, message: 'Balance ledger integrity check failed. Review Settings before redeeming.' };
+    }
     const res = await verifyCoinPackage(rawText, activeUser.username, hallId);
     if (!res.ok) return { ok: false, message: res.error };
     if (usedPkgIdSet.has(res.pkg.pkgId)) {
@@ -1230,7 +1518,23 @@ export default function App() {
     if (alreadyInCloud) {
       return { ok: false, message: `Package "${fileName}" was already redeemed in the cloud.` };
     }
-    updateUser(activeUser.username, (u) => ({ ...u, balance: u.balance + res.pkg.coins }));
+    const nextBalance = activeUser.balance + res.pkg.coins;
+    const nextUsers = users.map((u) =>
+      u.username.toLowerCase() === activeUser.username.toLowerCase()
+        ? { ...u, balance: nextBalance }
+        : u,
+    );
+    saveUsers(nextUsers);
+    setUsers(nextUsers);
+    await recordLedgerChange(
+      activeUser.username,
+      'recharge_file',
+      res.pkg.coins,
+      nextBalance,
+      res.pkg.pkgId,
+      `Signed .bmn file (${res.pkg.label})`,
+      nextUsers,
+    );
     const rec: UsedPackageRecord = {
       pkgId: res.pkg.pkgId,
       kind: 'bmn',
@@ -1243,7 +1547,7 @@ export default function App() {
       saveUsedPackages(next);
       return next;
     });
-    markPackageUsedOnServer(res.pkg.pkgId, hallId);
+    markPackageUsedOnServer(res.pkg.pkgId, hallId, res.pkg);
     syncRedeemedPackageToCloud(rec, hallId).catch(() => {});
     playTone('coin', settings.sfxEnabled, settings.sfxVolume);
     notify(`Recharged +${res.pkg.coins.toLocaleString()} ብር from .bmn file`, 'success');
@@ -1262,7 +1566,22 @@ export default function App() {
       return { ok: false, message: `Package "${fileName}" was already redeemed in the cloud.` };
     }
     const merged = Array.from(new Set([...activeUser.unlockedCartelas, ...res.pkg.cartelaIds])).sort((a, b) => a - b);
-    updateUser(activeUser.username, (u) => ({ ...u, unlockedCartelas: merged }));
+    const nextUsers = users.map((u) =>
+      u.username.toLowerCase() === activeUser.username.toLowerCase()
+        ? { ...u, unlockedCartelas: merged }
+        : u,
+    );
+    saveUsers(nextUsers);
+    setUsers(nextUsers);
+    await recordLedgerChange(
+      activeUser.username,
+      'cartela_unlock',
+      0,
+      activeUser.balance,
+      res.pkg.pkgId,
+      `Unlocked ${res.pkg.cartelaIds.length} cartelas (${formatIdRanges(res.pkg.cartelaIds)})`,
+      nextUsers,
+    );
     const rec: UsedPackageRecord = {
       pkgId: res.pkg.pkgId,
       kind: 'kmtf',
@@ -1275,7 +1594,7 @@ export default function App() {
       saveUsedPackages(next);
       return next;
     });
-    markPackageUsedOnServer(res.pkg.pkgId, hallId);
+    markPackageUsedOnServer(res.pkg.pkgId, hallId, res.pkg);
     syncRedeemedPackageToCloud(rec, hallId).catch(() => {});
     playTone('coin', settings.sfxEnabled, settings.sfxVolume);
     notify(`Unlocked ${res.pkg.cartelaIds.length} cartelas!`, 'success');
@@ -1298,37 +1617,67 @@ export default function App() {
     );
   }
 
+  if (isTvAudienceRoute) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#060913] text-base font-bold text-slate-300">
+            Loading audience display...
+          </div>
+        }
+      >
+        <StandaloneTvAudienceView onExit={closeAdminPage} />
+      </Suspense>
+    );
+  }
+
   if (phoneRoute) {
     return (
-      <SpectatorPhoneView
-        route={phoneRoute}
-        localDeck={deck}
-        onBackToApp={closeAdminPage}
-      />
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#0b1120] text-sm font-semibold text-slate-300">
+            Loading viewer...
+          </div>
+        }
+      >
+        <SpectatorPhoneView
+          route={phoneRoute}
+          localDeck={deck}
+          onBackToApp={closeAdminPage}
+        />
+      </Suspense>
     );
   }
 
   if (isAdminRoute) {
     return (
       <>
-        <AdminGeneratorPage
-          hallName={settings.hallName || 'Happy Bingo'}
-          currentLogoDataUrl={settings.customLogoDataUrl}
-          onApplyLogo={(dataUrl) => handleUpdateSettings({ customLogoDataUrl: dataUrl })}
-          issuedPackages={issuedPackages}
-          onRecordIssued={(rec) => {
-            setIssuedPackages((prev) => {
-              const next = [rec, ...prev];
-              saveIssuedPackages(next);
-              return next;
-            });
-            syncIssuedPackageToCloud(rec).catch(() => {});
-          }}
-          onCloudSyncNow={handleCloudSyncNow}
-          lastCloudSyncSummary={lastCloudSyncSummary}
-          onBackToApp={closeAdminPage}
-          onNotify={notify}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#0b1120] text-sm font-semibold text-slate-300">
+              Loading admin console...
+            </div>
+          }
+        >
+          <AdminGeneratorPage
+            hallName={settings.hallName || 'Happy Bingo'}
+            currentLogoDataUrl={settings.customLogoDataUrl}
+            onApplyLogo={(dataUrl) => handleUpdateSettings({ customLogoDataUrl: dataUrl })}
+            issuedPackages={issuedPackages}
+            onRecordIssued={(rec) => {
+              setIssuedPackages((prev) => {
+                const next = [rec, ...prev];
+                saveIssuedPackages(next);
+                return next;
+              });
+              syncIssuedPackageToCloud(rec).catch(() => {});
+            }}
+            onCloudSyncNow={handleCloudSyncNow}
+            lastCloudSyncSummary={lastCloudSyncSummary}
+            onBackToApp={closeAdminPage}
+            onNotify={notify}
+          />
+        </Suspense>
         <OfflineIndicator />
         <div className="no-print fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none">
           {toasts.map((t) => (
@@ -1370,10 +1719,11 @@ export default function App() {
     );
   }
 
+  const t = getTranslations(settings.language);
   const navItems: Array<{ id: AppView; label: string }> = [
-    { id: 'play', label: 'Play' },
-    { id: 'reports', label: 'Reports' },
-    { id: 'settings', label: 'Settings' },
+    { id: 'play', label: t.navPlay },
+    { id: 'reports', label: t.navReports },
+    { id: 'settings', label: t.navSettings },
   ];
 
   return (
@@ -1420,23 +1770,36 @@ export default function App() {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action (Balance / Recharge) + compact mobile menu trigger */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Zone 3: Language toggle + Balance/Recharge + compact mobile menu trigger */}
+        <div className="flex items-center gap-2 shrink-0">
           <div className="hidden sm:block">
             <PWAInstallButton />
           </div>
           <button
             type="button"
-            onClick={() => setRechargeOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[var(--brand-hover)] whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() =>
+              handleUpdateSettings({
+                language: settings.language === 'am' ? 'en' : 'am',
+              })
+            }
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-sm font-bold text-[var(--fg)] transition hover:border-[var(--brand)] whitespace-nowrap shrink-0 cursor-pointer"
+            title="Switch Language (English / አማርኛ)"
           >
-            <Coins className="h-3.5 w-3.5 text-amber-200" />
+            <Globe className="h-4 w-4 text-[var(--brand)]" />
+            <span>{t.langToggle}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRechargeOpen(true)}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3.5 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Coins className="h-4 w-4 text-amber-200" />
             <span className="font-mono-num">{activeUser.balance.toLocaleString()} ብር</span>
           </button>
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-lg border border-[var(--border)] p-2 md:hidden cursor-pointer"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[var(--border)] p-2 md:hidden cursor-pointer"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -1464,6 +1827,50 @@ export default function App() {
               {item.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Visible Storage Save Error, Ledger Tamper & Power-Loss Recovery Banners */}
+      {ledgerIntegrity && !ledgerIntegrity.ok && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-red-400/50 bg-red-700 px-4 py-2 text-xs font-bold text-white">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            Balance ledger warning: {ledgerIntegrity.issues[0]?.message ?? 'Editing or rollback detected.'} New rounds are paused until reviewed.
+          </span>
+          <button
+            type="button"
+            onClick={() => setView('settings')}
+            className="rounded bg-white/15 px-2.5 py-0.5 text-[11px] hover:bg-white/25 cursor-pointer"
+          >
+            Inspect in Settings
+          </button>
+        </div>
+      )}
+      {storageSaveError && (
+        <div className="no-print flex items-center justify-between gap-3 border-b border-red-500/40 bg-red-600 px-4 py-2 text-xs font-bold text-white">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            Save error: {storageSaveError} Export a backup from Settings immediately.
+          </span>
+          <button
+            type="button"
+            onClick={() => setStorageSaveError(null)}
+            className="rounded bg-white/15 px-2 py-0.5 text-[11px] hover:bg-white/25 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+      {recoveryBanner && (
+        <div className="no-print flex items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-800 dark:text-amber-200">
+          <span>{recoveryBanner}</span>
+          <button
+            type="button"
+            onClick={() => setRecoveryBanner(null)}
+            className="rounded border border-amber-500/40 px-2 py-0.5 text-[11px] hover:bg-amber-500/20 cursor-pointer"
+          >
+            OK
+          </button>
         </div>
       )}
 
@@ -1543,72 +1950,101 @@ export default function App() {
         )}
 
         {view === 'reports' && (
-          <ReportsView
-            rounds={rounds}
-            canClearRounds={isOwnerRole(activeUser.role)}
-            onClearRounds={() => {
-              if (!isOwnerRole(activeUser.role)) {
-                notify('Only the hall owner can clear report history.', 'error');
-                return;
-              }
-              setRounds([]);
-              saveRounds([]);
-              setRoundNumber(1);
-              notify('Report history cleared', 'info');
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-10 text-sm font-semibold text-[var(--fg-muted)]">
+                Loading reports...
+              </div>
+            }
+          >
+            <ReportsView
+              rounds={rounds}
+              canClearRounds={isOwnerRole(activeUser.role)}
+              language={settings.language}
+              hallName={settings.hallName || 'Happy Bingo'}
+              onClearRounds={() => {
+                if (!isOwnerRole(activeUser.role)) {
+                  notify('Only the hall owner can clear report history.', 'error');
+                  return;
+                }
+                setRounds([]);
+                saveRounds([]);
+                setRoundNumber(1);
+                notify('Report history cleared', 'info');
+              }}
+            />
+          </Suspense>
         )}
 
         {view === 'settings' && (
-          <SettingsView
-            user={activeUser}
-            hallId={hallId}
-            settings={settings}
-            deck={deck}
-            usingCustomDeck={customDeckActive}
-            usedPackages={usedPackages}
-            isRoundActive={isRoundActivePhase(phase)}
-            onUpdateSettings={handleUpdateSettings}
-            onLogout={handleLogout}
-            onOpenRecharge={() => setRechargeOpen(true)}
-            onUploadCartelaPackage={handleUploadCartelaPackage}
-            onImportCustomDeck={(newDeck) => {
-              if (!canEditDeckOrRules(activeUser.role, phase)) {
-                notify('Only the owner can change the deck outside active rounds.', 'error');
-                return;
-              }
-              setDeck(newDeck);
-              saveCustomDeck(newDeck);
-              setCustomDeckActive(true);
-            }}
-            onResetDeck={() => {
-              if (!canEditDeckOrRules(activeUser.role, phase)) {
-                notify('Only the owner can reset the deck outside active rounds.', 'error');
-                return;
-              }
-              const def = getDefaultDeck(200);
-              setDeck(def);
-              saveCustomDeck(null);
-              setCustomDeckActive(false);
-              notify(`Restored official fixed ${def.length}-card PDF deck`, 'info');
-            }}
-            onOpenPrintableDeck={() => setPrintOpen(true)}
-            onOpenCartelaEditor={() => {
-              if (!canEditDeckOrRules(activeUser.role, phase)) {
-                notify('Deck editing is locked during active rounds (owner only).', 'warning');
-                return;
-              }
-              setEditorOpen(true);
-            }}
-            onOpenAudioSlicer={() => setSlicerOpen(true)}
-            onOpenVoiceRecorder={() => setVoiceRecorderOpen(true)}
-            onOpenAudioSettings={() => setAudioModalOpen(true)}
-            onOpenAdminGenerator={openAdminPage}
-            onCloudSyncNow={handleCloudSyncNow}
-            lastCloudSyncSummary={lastCloudSyncSummary}
-            audioClipsVersion={audioClipsVersion}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-10 text-sm font-semibold text-[var(--fg-muted)]">
+                Loading settings...
+              </div>
+            }
+          >
+            <SettingsView
+              user={activeUser}
+              hallId={hallId}
+              settings={settings}
+              deck={deck}
+              usingCustomDeck={customDeckActive}
+              usedPackages={usedPackages}
+              isRoundActive={isRoundActivePhase(phase)}
+              onUpdateSettings={handleUpdateSettings}
+              onLogout={handleLogout}
+              onOpenRecharge={() => setRechargeOpen(true)}
+              onUploadCartelaPackage={handleUploadCartelaPackage}
+              onImportCustomDeck={(newDeck) => {
+                if (!canEditDeckOrRules(activeUser.role, phase)) {
+                  notify('Only the owner can change the deck outside active rounds.', 'error');
+                  return;
+                }
+                setDeck(newDeck);
+                saveCustomDeck(newDeck);
+                setCustomDeckActive(true);
+              }}
+              onResetDeck={() => {
+                if (!canEditDeckOrRules(activeUser.role, phase)) {
+                  notify('Only the owner can reset the deck outside active rounds.', 'error');
+                  return;
+                }
+                const def = getDefaultDeck(200);
+                setDeck(def);
+                saveCustomDeck(null);
+                setCustomDeckActive(false);
+                notify(`Restored official fixed ${def.length}-card PDF deck`, 'info');
+              }}
+              onOpenPrintableDeck={() => setPrintOpen(true)}
+              onOpenCartelaEditor={() => {
+                if (!canEditDeckOrRules(activeUser.role, phase)) {
+                  notify('Deck editing is locked during active rounds (owner only).', 'warning');
+                  return;
+                }
+                setEditorOpen(true);
+              }}
+              onOpenAudioSlicer={() => setSlicerOpen(true)}
+              onOpenVoiceRecorder={() => setVoiceRecorderOpen(true)}
+              onOpenAudioSettings={() => setAudioModalOpen(true)}
+              onOpenAdminGenerator={openAdminPage}
+              onCloudSyncNow={handleCloudSyncNow}
+              lastCloudSyncSummary={lastCloudSyncSummary}
+              audioClipsVersion={audioClipsVersion}
+              roundsCount={rounds.length}
+              usersCount={users.length}
+              onBackupRestored={() => {
+                void reloadStateFromStorage(false);
+              }}
+              ledgerIntegrity={ledgerIntegrity}
+              ledgerAnchorMaxSeq={ledgerAnchor?.maxSeq ?? ledger.length}
+              checkingLedger={checkingLedger}
+              onVerifyLedger={() => {
+                void runLedgerCheck();
+              }}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -1651,6 +2087,11 @@ export default function App() {
         currentBalance={activeUser.balance}
         deductionPercent={settings.deductionPercent}
         defaultPatternMode={settings.defaultPatternMode}
+        language={settings.language}
+        onOpenPicker={() => {
+          setBetOpen(false);
+          setPickerOpen(true);
+        }}
         onClose={() => setBetOpen(false)}
         onConfirmStart={handleConfirmStartGame}
       />
@@ -1668,7 +2109,8 @@ export default function App() {
         )}
         liveWinners={liveWinners}
         initialCardId={winnerPresetCardId}
-        gameStatusLabel={phase === 'PAUSED' ? 'PAUSED' : phase === 'RUNNING' ? 'RUNNING' : phase}
+        gameStatusLabel={phase === 'PAUSED' ? t.paused : phase === 'RUNNING' ? t.live : phase}
+        language={settings.language}
         onClose={() => setWinnerOpen(false)}
         onCheckAnnounce={(res) =>
           announceWinnerResult(res.isWinner, res.cardId, extractAnnounceConfig(settings))
@@ -1684,41 +2126,49 @@ export default function App() {
         onRedeemFile={handleRedeemCoinFile}
       />
 
-      <PrintableCartelasModal
-        open={printOpen}
-        deck={deck}
-        hallName={settings.hallName || 'Happy Bingo'}
-        logoDataUrl={settings.customLogoDataUrl}
-        onClose={() => setPrintOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {printOpen && (
+          <PrintableCartelasModal
+            open={printOpen}
+            deck={deck}
+            hallName={settings.hallName || 'Happy Bingo'}
+            logoDataUrl={settings.customLogoDataUrl}
+            onClose={() => setPrintOpen(false)}
+          />
+        )}
 
-      <CartelaEditorModal
-        open={editorOpen}
-        deck={deck}
-        onClose={() => setEditorOpen(false)}
-        onSaveCard={(updatedCard) => {
-          setDeck((prev) => {
-            const exists = prev.some((c) => c.id === updatedCard.id);
-            const next = exists
-              ? prev.map((c) => (c.id === updatedCard.id ? updatedCard : c))
-              : [...prev, updatedCard].sort((a, b) => a.id - b.id);
-            saveCustomDeck(next);
-            return next;
-          });
-          setCustomDeckActive(true);
-        }}
-        onNotify={notify}
-      />
+        {editorOpen && (
+          <CartelaEditorModal
+            open={editorOpen}
+            deck={deck}
+            onClose={() => setEditorOpen(false)}
+            onSaveCard={(updatedCard) => {
+              setDeck((prev) => {
+                const exists = prev.some((c) => c.id === updatedCard.id);
+                const next = exists
+                  ? prev.map((c) => (c.id === updatedCard.id ? updatedCard : c))
+                  : [...prev, updatedCard].sort((a, b) => a.id - b.id);
+                saveCustomDeck(next);
+                return next;
+              });
+              setCustomDeckActive(true);
+            }}
+            onNotify={notify}
+          />
+        )}
 
-      <AudioSlicerModal
-        open={slicerOpen}
-        onClose={() => setSlicerOpen(false)}
-        onClipSaved={() => {
-          setAudioClipsVersion((v) => v + 1);
-          handleUpdateSettings({ voicePack: 'custom_clips' });
-        }}
-        onNotify={notify}
-      />
+        {slicerOpen && (
+          <AudioSlicerModal
+            open={slicerOpen}
+            onClose={() => setSlicerOpen(false)}
+            onClipSaved={() => {
+              setAudioClipsVersion((v) => v + 1);
+              handleUpdateSettings({ voicePack: 'custom_clips' });
+            }}
+            onNotify={notify}
+          />
+        )}
+      </Suspense>
 
       <AudioSettingsModal
         open={audioModalOpen}
@@ -1729,54 +2179,65 @@ export default function App() {
         onClose={() => setAudioModalOpen(false)}
       />
 
-      <VoiceRecorderModal
-        open={voiceRecorderOpen}
-        onClose={() => setVoiceRecorderOpen(false)}
-        onPackUpdated={() => {
-          setAudioClipsVersion((v) => v + 1);
-          handleUpdateSettings({ voicePack: 'custom_clips' });
-        }}
-        onNotify={notify}
-      />
+      <Suspense fallback={null}>
+        {voiceRecorderOpen && (
+          <VoiceRecorderModal
+            open={voiceRecorderOpen}
+            onClose={() => setVoiceRecorderOpen(false)}
+            onPackUpdated={() => {
+              setAudioClipsVersion((v) => v + 1);
+              handleUpdateSettings({ voicePack: 'custom_clips' });
+            }}
+            onNotify={notify}
+          />
+        )}
 
-      <SpectatorQRModal
-        open={spectatorQrOpen}
-        roomCode={liveRoom?.roomCode ?? null}
-        roomBusy={liveRoomBusy}
-        roomError={liveRoomError}
-        hallName={settings.hallName || 'Happy Bingo'}
-        deck={deck}
-        selectedCartelaIds={selectedCartelaIds}
-        onClose={() => setSpectatorQrOpen(false)}
-        onRegenerateRoom={createLiveRoom}
-        onNotify={notify}
-      />
+        {spectatorQrOpen && (
+          <SpectatorQRModal
+            open={spectatorQrOpen}
+            roomCode={liveRoom?.roomCode ?? null}
+            roomBusy={liveRoomBusy}
+            roomError={liveRoomError}
+            hallName={settings.hallName || 'Happy Bingo'}
+            deck={deck}
+            selectedCartelaIds={selectedCartelaIds}
+            onClose={() => setSpectatorQrOpen(false)}
+            onRegenerateRoom={createLiveRoom}
+            onNotify={notify}
+          />
+        )}
 
-      <SessionStatsModal
-        open={sessionStatsOpen}
-        stats={sessionStats}
-        roundNumber={roundNumber}
-        autoPlaySeconds={settings.autoPlaySeconds}
-        onClose={() => setSessionStatsOpen(false)}
-      />
+        {sessionStatsOpen && (
+          <SessionStatsModal
+            open={sessionStatsOpen}
+            stats={sessionStats}
+            roundNumber={roundNumber}
+            autoPlaySeconds={settings.autoPlaySeconds}
+            onClose={() => setSessionStatsOpen(false)}
+          />
+        )}
 
-      <TvHallDisplay
-        open={tvDisplayOpen}
-        hallName={settings.hallName || 'Happy Bingo'}
-        logoDataUrl={settings.customLogoDataUrl}
-        phase={phase}
-        theme={activeTheme}
-        settings={settings}
-        calledNumbers={calledNumbers}
-        selectedCount={selectedCartelaIds.length}
-        stakePerCard={stakePerCard}
-        deductionPercent={roundDeductionPct}
-        patternMode={patternMode}
-        roundNumber={roundNumber}
-        liveWinners={liveWinners}
-        lastThreeRoundBallSet={lastThreeRoundBallSet}
-        onExit={() => setTvDisplayOpen(false)}
-      />
+        {tvDisplayOpen && (
+          <TvHallDisplay
+            open={tvDisplayOpen}
+            hallName={settings.hallName || 'Happy Bingo'}
+            logoDataUrl={settings.customLogoDataUrl}
+            phase={phase}
+            theme={activeTheme}
+            settings={settings}
+            calledNumbers={calledNumbers}
+            selectedCount={selectedCartelaIds.length}
+            stakePerCard={stakePerCard}
+            deductionPercent={roundDeductionPct}
+            patternMode={patternMode}
+            roundNumber={roundNumber}
+            liveWinners={liveWinners}
+            lastThreeRoundBallSet={lastThreeRoundBallSet}
+            onCopyTvLink={handleCopyTvLink}
+            onExit={() => setTvDisplayOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <CancelRoundModal
         open={cancelRoundOpen}

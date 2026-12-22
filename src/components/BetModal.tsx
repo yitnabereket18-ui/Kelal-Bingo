@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Coins, Play, X } from 'lucide-react';
+import { ArrowLeft, Check, Coins, LayoutGrid, Play, X } from 'lucide-react';
 import { PATTERN_OPTIONS, QUICK_BET_AMOUNTS } from '../data/constants';
 import { WinPatternMode } from '../types/bingo';
+import { AppLang, getTranslations } from '../utils/i18n';
 
 interface BetModalProps {
   open: boolean;
@@ -9,9 +10,13 @@ interface BetModalProps {
   currentBalance: number;
   deductionPercent: number;
   defaultPatternMode: WinPatternMode;
+  language?: AppLang;
+  onOpenPicker?: () => void;
   onClose: () => void;
   onConfirmStart: (stakePerCard: number, patternMode: WinPatternMode) => void;
 }
+
+type StartStep = 'cards' | 'bet' | 'confirm';
 
 export const BetModal: React.FC<BetModalProps> = ({
   open,
@@ -19,16 +24,19 @@ export const BetModal: React.FC<BetModalProps> = ({
   currentBalance,
   deductionPercent,
   defaultPatternMode,
+  language = 'en',
+  onOpenPicker,
   onClose,
   onConfirmStart,
 }) => {
-  const [step, setStep] = useState<'bet' | 'confirm'>('bet');
+  const t = getTranslations(language);
+  const [step, setStep] = useState<StartStep>('cards');
   const [stake, setStake] = useState<number>(30);
   const [patternMode, setPatternMode] = useState<WinPatternMode>(defaultPatternMode);
 
   React.useEffect(() => {
     if (open) {
-      setStep('bet');
+      setStep('cards');
       setPatternMode(defaultPatternMode);
     }
   }, [open, defaultPatternMode]);
@@ -42,52 +50,131 @@ export const BetModal: React.FC<BetModalProps> = ({
   const balanceAfter = currentBalance - deductionCoins;
   const insufficient = deductionCoins > currentBalance;
 
+  const steps: { id: StartStep; label: string }[] = [
+    { id: 'cards', label: t.step1Short },
+    { id: 'bet', label: t.step2Short },
+    { id: 'confirm', label: t.step3Short },
+  ];
+  const currentIdx = steps.findIndex((s) => s.id === step);
+
+  const stepTitle =
+    step === 'cards' ? t.step1Title : step === 'bet' ? t.step2Title : t.step3Title;
+
+  const goBack = () => {
+    if (step === 'confirm') setStep('bet');
+    else if (step === 'bet') setStep('cards');
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            {step === 'confirm' && (
+            {step !== 'cards' && (
               <button
                 type="button"
-                onClick={() => setStep('bet')}
-                className="rounded-lg p-1.5 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
-                aria-label="Back"
+                onClick={goBack}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label={t.backLabel}
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-5 w-5" />
               </button>
             )}
-            <h2 className="text-lg font-extrabold">
-              {step === 'bet' ? 'Set Bet Amount' : 'Confirm Round'}
-            </h2>
+            <h2 className="text-lg font-extrabold">{stepTitle}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {step === 'bet' ? (
+        {/* 3-Step Indicator */}
+        <div className="grid grid-cols-3 gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-6 py-3">
+          {steps.map((s, idx) => {
+            const done = idx < currentIdx;
+            const active = idx === currentIdx;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                disabled={idx > 0 && playerCount === 0}
+                onClick={() => {
+                  if (idx === 0 || (idx === 1 && playerCount > 0) || (idx === 2 && playerCount > 0 && safeStake > 0)) {
+                    setStep(s.id);
+                  }
+                }}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2 text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  active
+                    ? 'border-[var(--brand)] bg-[var(--brand)] text-white shadow-sm'
+                    : done
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)]'
+                }`}
+              >
+                {done && <Check className="h-4 w-4 shrink-0" />}
+                <span className="truncate">{s.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {step === 'cards' && (
+          <div className="space-y-5 p-6">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5 text-center">
+              <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.selectedCartelas}</div>
+              <div className="font-mono-num mt-1 text-5xl font-extrabold text-[var(--fg)]">
+                {playerCount}
+              </div>
+              {onOpenPicker && (
+                <button
+                  type="button"
+                  onClick={onOpenPicker}
+                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--brand)] bg-[var(--surface)] px-5 text-sm font-bold text-[var(--brand)] transition hover:bg-[var(--brand)] hover:text-white cursor-pointer"
+                >
+                  <LayoutGrid className="h-5 w-5" />
+                  {t.pickOrChangeCartelas}
+                </button>
+              )}
+            </div>
+
+            {playerCount === 0 && (
+              <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                {t.needAtLeastOneCard}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={playerCount <= 0}
+              onClick={() => setStep('bet')}
+              className="min-h-[48px] w-full rounded-xl bg-[var(--brand)] py-3 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
+            >
+              {t.continueLabel}
+            </button>
+          </div>
+        )}
+
+        {step === 'bet' && (
           <div className="space-y-5 p-6">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">
-                Bet amount per cartela (ETB)
+              <label className="mb-1.5 block text-sm font-semibold text-[var(--fg-muted)]">
+                {t.betPerCartela}
               </label>
               <div className="relative">
-                <Coins className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500" />
+                <Coins className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-amber-500" />
                 <input
                   type="number"
                   min={1}
                   value={stake || ''}
                   onChange={(e) => setStake(Number(e.target.value) || 0)}
-                  className="font-mono-num w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] py-2.5 pl-10 pr-14 text-lg font-bold focus:border-[var(--brand)] focus:outline-none"
+                  className="font-mono-num min-h-[48px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] py-2.5 pl-11 pr-14 text-lg font-bold focus:border-[var(--brand)] focus:outline-none"
                 />
-                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--fg-muted)]">
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--fg-muted)]">
                   ETB
                 </span>
               </div>
@@ -100,7 +187,7 @@ export const BetModal: React.FC<BetModalProps> = ({
                   key={amt}
                   type="button"
                   onClick={() => setStake(amt)}
-                  className={`font-mono-num rounded-lg border py-2 text-xs font-bold transition cursor-pointer ${
+                  className={`font-mono-num min-h-[44px] rounded-xl border text-sm font-bold transition cursor-pointer ${
                     safeStake === amt
                       ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
                       : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
@@ -113,80 +200,98 @@ export const BetModal: React.FC<BetModalProps> = ({
 
             {/* Win pattern */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">
-                Winning pattern for this round
+              <label className="mb-1.5 block text-sm font-semibold text-[var(--fg-muted)]">
+                {t.winPattern}
               </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {PATTERN_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setPatternMode(opt.id)}
-                    className={`rounded-xl border px-2.5 py-2.5 text-left transition cursor-pointer ${
+                    className={`min-h-[52px] rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
                       patternMode === opt.id
                         ? 'border-amber-500 bg-amber-500/12 text-[var(--fg)]'
                         : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg-muted)] hover:border-slate-400'
                     }`}
                   >
-                    <div className="text-xs font-bold leading-tight">{opt.label}</div>
-                    <div className="mt-0.5 text-[10px] opacity-80">{opt.amharic}</div>
+                    <div className="text-sm font-bold leading-tight">{opt.label}</div>
+                    <div className="mt-0.5 text-sm opacity-80">{opt.amharic}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Live payout preview */}
+            {/* Live pot, fee, prize preview */}
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-[var(--fg-muted)]">Winner payout (ደራሽ)</span>
+                <span className="font-semibold text-[var(--fg-muted)]">{t.winnerPrize}</span>
                 <span className="font-mono-num text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
                   {winnerPayout.toLocaleString()} ብር
                 </span>
               </div>
-              <div className="mt-2.5 flex items-center justify-between text-xs text-[var(--fg-muted)]">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--fg-muted)]">
                 <span>
-                  Total pot: <strong className="font-mono-num text-[var(--fg)]">{totalPot.toLocaleString()} ETB</strong>
+                  {t.totalPot}:{' '}
+                  <strong className="font-mono-num text-[var(--fg)]">
+                    {totalPot.toLocaleString()} ETB
+                  </strong>
                 </span>
                 <span>
-                  House fee ({deductionPercent}%):{' '}
-                  <strong className="font-mono-num text-[var(--fg)]">{deductionCoins.toLocaleString()} ETB</strong>
+                  {t.houseFee} ({deductionPercent}%):{' '}
+                  <strong className="font-mono-num text-[var(--fg)]">
+                    {deductionCoins.toLocaleString()} ETB
+                  </strong>
                 </span>
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={safeStake <= 0}
-              onClick={() => setStep('confirm')}
-              className="w-full rounded-xl bg-[var(--brand)] py-3 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
-            >
-              Continue
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-5 text-sm font-bold cursor-pointer"
+              >
+                {t.backLabel}
+              </button>
+              <button
+                type="button"
+                disabled={safeStake <= 0 || playerCount <= 0}
+                onClick={() => setStep('confirm')}
+                className="min-h-[48px] flex-1 rounded-xl bg-[var(--brand)] py-3 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
+              >
+                {t.continueLabel}
+              </button>
+            </div>
           </div>
-        ) : (
+        )}
+
+        {step === 'confirm' && (
           <div className="space-y-4 p-6">
             <div className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">Bet per cartela</span>
+                <span className="text-[var(--fg-muted)]">{t.betPerCartela}</span>
                 <span className="font-mono-num font-bold">{safeStake.toLocaleString()} ETB</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">Selected cartelas</span>
+                <span className="text-[var(--fg-muted)]">{t.selectedCartelas}</span>
                 <span className="font-mono-num font-bold">{playerCount}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">Total pot</span>
+                <span className="text-[var(--fg-muted)]">{t.totalPot}</span>
                 <span className="font-mono-num font-bold">{totalPot.toLocaleString()} ETB</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">House deduction ({deductionPercent}%)</span>
+                <span className="text-[var(--fg-muted)]">
+                  {t.houseFee} ({deductionPercent}%)
+                </span>
                 <span className="font-mono-num font-bold text-red-600 dark:text-red-400">
                   -{deductionCoins.toLocaleString()} ETB
                 </span>
               </div>
               <div className="flex justify-between border-t border-[var(--border)] pt-2.5">
-                <span className="font-bold">Winner payout (ደራሽ)</span>
-                <span className="font-mono-num text-lg font-extrabold text-emerald-600 dark:text-emerald-400">
+                <span className="font-bold">{t.winnerPrize}</span>
+                <span className="font-mono-num text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
                   {winnerPayout.toLocaleString()} ብር
                 </span>
               </div>
@@ -194,17 +299,19 @@ export const BetModal: React.FC<BetModalProps> = ({
 
             <div className="space-y-2 rounded-xl border border-[var(--border)] p-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">Current coin balance</span>
+                <span className="text-[var(--fg-muted)]">{t.currentBalance}</span>
                 <span className="font-mono-num font-bold">{currentBalance.toLocaleString()} ብር</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">Coins to deduct</span>
+                <span className="text-[var(--fg-muted)]">
+                  {t.houseFee} ({deductionPercent}%)
+                </span>
                 <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
                   -{deductionCoins.toLocaleString()} ብር
                 </span>
               </div>
               <div className="flex justify-between border-t border-[var(--border)] pt-2">
-                <span className="font-semibold">Balance after start</span>
+                <span className="font-semibold">{t.balanceAfter}</span>
                 <span
                   className={`font-mono-num font-extrabold ${
                     insufficient ? 'text-red-600 dark:text-red-400' : 'text-[var(--fg)]'
@@ -216,20 +323,29 @@ export const BetModal: React.FC<BetModalProps> = ({
             </div>
 
             {insufficient && (
-              <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-xs font-semibold text-red-600 dark:text-red-300">
-                Insufficient coin balance for house deduction. Recharge via code or .bmn file in Settings.
+              <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-600 dark:text-red-300">
+                {t.insufficientBalance}
               </p>
             )}
 
-            <button
-              type="button"
-              disabled={insufficient}
-              onClick={() => onConfirmStart(safeStake, patternMode)}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              Confirm &amp; Start Game
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-5 text-sm font-bold cursor-pointer"
+              >
+                {t.backLabel}
+              </button>
+              <button
+                type="button"
+                disabled={insufficient || playerCount <= 0 || safeStake <= 0}
+                onClick={() => onConfirmStart(safeStake, patternMode)}
+                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 transition hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                {t.confirmStart}
+              </button>
+            </div>
           </div>
         )}
       </div>

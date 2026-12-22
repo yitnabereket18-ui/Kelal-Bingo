@@ -4,6 +4,7 @@ import { BINGO_LETTERS } from '../data/constants';
 import { Cartela, WinPatternMode, WinnerCheckResult } from '../types/bingo';
 import { checkCartelaWinnerWithClaimInfo, calculateWinnerPayouts } from '../utils/gameRules';
 import { getBlockedCardReason, isCardBlocked } from '../utils/cartelaDeck';
+import { AppLang, getTranslations } from '../utils/i18n';
 import { ConfettiBurst } from './ConfettiBurst';
 
 interface WinnerCheckerModalProps {
@@ -16,6 +17,7 @@ interface WinnerCheckerModalProps {
   liveWinners: WinnerCheckResult[];
   initialCardId?: number | null;
   gameStatusLabel: string;
+  language?: AppLang;
   onClose: () => void;
   onCheckAnnounce: (result: WinnerCheckResult) => void;
   onAcceptWinner: (
@@ -35,10 +37,12 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   liveWinners,
   initialCardId,
   gameStatusLabel,
+  language = 'en',
   onClose,
   onCheckAnnounce,
   onAcceptWinner,
 }) => {
+  const t = getTranslations(language);
   const [inputId, setInputId] = useState('');
   const [result, setResult] = useState<WinnerCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +76,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         if (isCardBlocked(initialCardId)) {
           setResult(null);
           setError(
-            `Blocked — Misprinted PDF: ${getBlockedCardReason(initialCardId) ?? `Cartela #${initialCardId} is blocked until reprinted.`}`,
+            `${t.blockedCardPrefix}: ${getBlockedCardReason(initialCardId) ?? `Cartela #${initialCardId} is blocked until reprinted.`}`,
           );
           return;
         }
@@ -105,7 +109,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
       setResult(null);
       setInputId(String(targetId));
       setError(
-        `Blocked — Misprinted PDF: ${getBlockedCardReason(targetId) ?? `Cartela #${targetId} is blocked until reprinted.`}`,
+        `${t.blockedCardPrefix}: ${getBlockedCardReason(targetId) ?? `Cartela #${targetId} is blocked until reprinted.`}`,
       );
       return;
     }
@@ -138,7 +142,6 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   const winCellSet = new Set(result?.winningCells.map(([r, c]) => `${r}-${c}`) ?? []);
   const winBurstKey = result?.isWinner ? `${result.cardId}-${calledNumbers.length}-${open}` : false;
 
-  // Owner-confirmed rule: simultaneous ties split evenly across all winning cards.
   const hasMultipleTiedWinners = availableWinners.length > 1;
   const chosenWinners = hasMultipleTiedWinners
     ? availableWinners
@@ -163,30 +166,34 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
       }}
     >
       <ConfettiBurst triggerKey={winBurstKey} />
-      <div className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+      <div className="relative z-10 flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Always-visible Sticky Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-1.5 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
-              aria-label="Back"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+              aria-label={t.backLabel}
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-extrabold leading-tight">Winner Checker</h2>
-              <p className="truncate text-xs text-[var(--fg-muted)]">
-                Prize Pool: <strong className="font-mono-num text-amber-600 dark:text-amber-400">{winnerPayout.toLocaleString()} ብር</strong> · Active:{' '}
-                <strong className="font-mono-num">{activeCards.length}</strong> · <strong>{gameStatusLabel}</strong>
+              <h2 className="truncate text-lg font-extrabold leading-tight">{t.winnerCheckerTitle}</h2>
+              <p className="truncate text-sm text-[var(--fg-muted)]">
+                {t.prizePool}:{' '}
+                <strong className="font-mono-num text-amber-600 dark:text-amber-400">
+                  {winnerPayout.toLocaleString()} ብር
+                </strong>{' '}
+                · {t.activeCardsLabel}: <strong className="font-mono-num">{activeCards.length}</strong> ·{' '}
+                <strong>{gameStatusLabel}</strong>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
@@ -197,35 +204,35 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           {/* Fast Input Check */}
           <form onSubmit={handleSubmit} className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--fg-muted)]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--fg-muted)]" />
               <input
                 type="text"
                 inputMode="numeric"
                 autoFocus
                 value={inputId}
                 onChange={(e) => setInputId(e.target.value)}
-                placeholder="Type cartela number (e.g. 12)"
-                className="font-mono-num w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] py-2.5 pl-10 pr-3 text-sm font-bold focus:border-[var(--brand)] focus:outline-none"
+                placeholder={t.typeCardNumber}
+                className="font-mono-num min-h-[48px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] py-2.5 pl-11 pr-3 text-base font-bold focus:border-[var(--brand)] focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[var(--brand-hover)] cursor-pointer whitespace-nowrap"
+              className="min-h-[48px] rounded-xl bg-[var(--brand)] px-6 text-sm font-bold text-white hover:bg-[var(--brand-hover)] cursor-pointer whitespace-nowrap"
             >
-              Check Winner
+              {t.checkButton}
             </button>
           </form>
 
           {/* Multiple Winning Cards — Mandatory Equal Split Rule */}
           {availableWinners.length > 1 && (
-            <div className="rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 space-y-3">
+            <div className="rounded-2xl border-2 border-amber-400/60 bg-amber-500/12 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
-                  <Users className="h-4 w-4" />
-                  {availableWinners.length} Winning Cartelas Detected — Even Split
+                <div className="flex items-center gap-2 text-sm font-extrabold text-amber-800 dark:text-amber-300">
+                  <Users className="h-5 w-5" />
+                  {availableWinners.length} Winning Cartelas — Even Split
                 </div>
-                <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                  Floor / remainder to house
+                <span className="rounded-lg bg-emerald-600 px-2.5 py-1 text-sm font-bold text-white">
+                  Floor split
                 </span>
               </div>
 
@@ -235,36 +242,29 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                     key={w.cardId}
                     type="button"
                     onClick={() => runCheck(w.cardId)}
-                    className="font-mono-num inline-flex items-center gap-1.5 rounded-lg border border-emerald-500 bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+                    className="font-mono-num inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-500 bg-emerald-600 px-4 text-sm font-extrabold text-white cursor-pointer"
                   >
-                    <Trophy className="h-3.5 w-3.5" />
-                    #{w.cardId}
-                    {w.isLateClaim && w.winningBallNumber ? (
-                      <span className="text-[10px] text-amber-200">(ball {w.winningBallNumber})</span>
-                    ) : null}
+                    <Trophy className="h-4 w-4" />#{w.cardId}
                   </button>
                 ))}
               </div>
 
-              <div className="text-xs font-semibold text-[var(--fg)]">
+              <div className="text-sm font-semibold text-[var(--fg)]">
                 Split evenly across <strong className="font-mono-num">{chosenWinners.length}</strong> tied cards:{' '}
                 <strong className="font-mono-num text-emerald-600 dark:text-emerald-400">
                   {payoutPerWinner.toLocaleString()} ብር each
                 </strong>
-                {remainder > 0 ? ` (+${remainder} ብር rounding remainder to house)` : ''}
+                {remainder > 0 ? ` (+${remainder} ብር remainder to house)` : ''}
               </div>
-              <p className="text-[11px] text-[var(--fg-muted)]">
-                Rule: only cards completing on the exact same last ball called split the prize pot evenly.
-                Any claim missing the last ball is invalid.
-              </p>
+              <p className="text-sm text-[var(--fg-muted)]">{t.splitRuleNote}</p>
             </div>
           )}
 
           {/* Quick-tap active cartela buttons */}
           {activeCards.length <= 24 && (
             <div>
-              <div className="mb-1.5 text-[11px] font-semibold text-[var(--fg-muted)]">Quick select</div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="mb-2 text-sm font-semibold text-[var(--fg-muted)]">Quick select</div>
+              <div className="flex flex-wrap gap-2">
                 {activeCards.map((c) => {
                   const isLiveWin = liveWinners.some((w) => w.cardId === c.id);
                   return (
@@ -272,7 +272,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                       key={c.id}
                       type="button"
                       onClick={() => runCheck(c.id)}
-                      className={`font-mono-num rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                      className={`font-mono-num min-h-[44px] min-w-[52px] rounded-xl border px-3 text-sm font-bold transition cursor-pointer ${
                         result?.cardId === c.id
                           ? 'border-amber-500 bg-amber-500 text-slate-950'
                           : isLiveWin
@@ -289,66 +289,76 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           )}
 
           {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-300">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-600 dark:text-red-300">
+              <AlertCircle className="h-5 w-5 shrink-0" />
               {error}
             </div>
           )}
 
-          {/* Result card */}
+          {/* Result card — Large clear card + highlighted line + bilingual message */}
           {result && checkedCard && (
             <div
               className={`rounded-2xl border-2 p-5 transition-all ${
                 result.isWinner
-                  ? 'animate-win-gold border-amber-400 bg-emerald-500/12'
-                  : 'border-[var(--border)] bg-[var(--surface-raised)]'
+                  ? 'animate-win-gold border-emerald-500 bg-emerald-500/15'
+                  : result.invalidClaimReason === 'missed_ball'
+                    ? 'border-amber-500 bg-amber-500/12'
+                    : 'border-red-500/50 bg-red-500/8'
               }`}
             >
-              <div className="mb-4 flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  {result.isWinner ? (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                      <Trophy className="h-5 w-5" />
-                    </div>
-                  ) : (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-500/20 text-[var(--fg-muted)]">
-                      <AlertCircle className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div>
-                    <div className={`text-lg font-extrabold ${result.isWinner ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
-                      {result.isWinner
-                        ? `WINNER · Cartela #${result.cardId}`
+              <div className="mb-4 flex items-start gap-3">
+                {result.isWinner ? (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-md">
+                    <Trophy className="h-6 w-6" />
+                  </div>
+                ) : (
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white ${
+                      result.invalidClaimReason === 'missed_ball' ? 'bg-amber-600' : 'bg-red-600'
+                    }`}
+                  >
+                    <AlertCircle className="h-6 w-6" />
+                  </div>
+                )}
+                <div>
+                  <div
+                    className={`text-xl font-extrabold leading-tight ${
+                      result.isWinner
+                        ? 'text-emerald-700 dark:text-emerald-300'
                         : result.invalidClaimReason === 'missed_ball'
-                          ? `Invalid Late Claim · #${result.cardId}`
-                          : `Not a Winner · #${result.cardId}`}
-                    </div>
-                    <div className="text-xs text-[var(--fg-muted)]">
-                      {result.isWinner
-                        ? `${result.patternName}${
-                            lastBallNumber !== null ? ` (completed on last ball ${lastBallNumber})` : ''
-                          } — ይህ ካርቴላ አሸንፏል`
-                        : result.invalidClaimReason === 'missed_ball'
-                          ? `Invalid claim: ${result.patternName || 'line'} completed earlier on ball ${
-                              result.winningBallNumber ?? '?'
-                            } and does not include the last ball called (${
-                              lastBallNumber ?? '?'
-                            }).`
-                          : `This cartela has not won yet (${result.missingForClosestLine} away from line) — ይህ ካርቴላ አላሸነፈም`}
-                    </div>
+                          ? 'text-amber-800 dark:text-amber-300'
+                          : 'text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    {result.isWinner
+                      ? `${t.winnerHeading} · Cartela #${result.cardId}`
+                      : result.invalidClaimReason === 'missed_ball'
+                        ? `${t.invalidLateHeading} · #${result.cardId}`
+                        : `${t.notWinnerHeading} · #${result.cardId}`}
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-[var(--fg)]">
+                    {result.isWinner
+                      ? `${result.patternName}${
+                          lastBallNumber !== null ? ` (last ball ${lastBallNumber})` : ''
+                        } — ይህ ካርቴላ አሸንፏል!`
+                      : result.invalidClaimReason === 'missed_ball'
+                        ? `Completed earlier on ball ${result.winningBallNumber ?? '?'} — misses last ball ${
+                            lastBallNumber ?? '?'
+                          }.`
+                        : `${result.missingForClosestLine} away from winning line — ይህ ካርቴላ አላሸነፈም`}
                   </div>
                 </div>
               </div>
 
-              {/* 5x5 Visual verification grid */}
+              {/* LARGE 5x5 Visual verification grid */}
               <div
-                className={`mx-auto max-w-sm rounded-2xl p-2 ${
-                  result.isWinner ? 'border-2 border-amber-400/80 bg-amber-400/10' : ''
+                className={`mx-auto max-w-md rounded-2xl p-3 ${
+                  result.isWinner ? 'border-2 border-amber-400 bg-amber-400/15' : 'bg-[var(--surface)]/60'
                 }`}
               >
-                <div className="grid grid-cols-5 gap-1.5 text-center">
+                <div className="grid grid-cols-5 gap-2 text-center">
                   {BINGO_LETTERS.map((l) => (
-                    <div key={l} className="pb-1 text-sm font-extrabold text-[var(--brand)]">
+                    <div key={l} className="pb-1 text-lg font-extrabold text-[var(--brand)]">
                       {l}
                     </div>
                   ))}
@@ -360,17 +370,19 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                       return (
                         <div
                           key={`${r}-${c}`}
-                          className={`font-mono-num flex h-12 items-center justify-center rounded-xl text-base font-bold transition ${
-                            isFree
-                              ? 'bg-amber-400 text-slate-950'
-                              : isWin
-                                ? 'bg-emerald-500 text-white ring-2 ring-amber-300 shadow-lg'
-                                : isMatched
-                                  ? 'bg-emerald-600/80 text-white'
-                                  : 'bg-[#16223c] text-white/95 dark:bg-slate-900'
+                          className={`font-mono-num flex h-14 sm:h-16 items-center justify-center rounded-xl text-lg sm:text-xl font-extrabold transition ${
+                            isFree && isWin
+                              ? 'bg-amber-400 text-slate-950 ring-4 ring-emerald-500 shadow-xl scale-[1.03]'
+                              : isFree
+                                ? 'bg-amber-400 text-slate-950'
+                                : isWin
+                                  ? 'bg-emerald-500 text-white ring-4 ring-amber-300 shadow-xl scale-[1.03]'
+                                  : isMatched
+                                    ? 'bg-emerald-600/80 text-white'
+                                    : 'bg-[#16223c] text-white/95 dark:bg-slate-900'
                           }`}
                         >
-                          {isFree ? <Star className="h-5 w-5 fill-slate-950" /> : val}
+                          {isFree ? <Star className="h-6 w-6 fill-slate-950" /> : val}
                         </div>
                       );
                     }),
@@ -386,9 +398,9 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 text-sm font-bold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
           >
-            Continue Game
+            {t.continueGame}
           </button>
           {(result?.isWinner || chosenWinners.length > 0) && (
             <button
@@ -413,12 +425,12 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                   per,
                 );
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"
             >
-              <CheckCircle2 className="h-4 w-4" />
+              <CheckCircle2 className="h-5 w-5" />
               {effectiveMode === 'split'
-                ? `Split & End Round (${chosenWinners.length} Winners)`
-                : 'Good Bingo! End Round'}
+                ? `${t.acceptSplitWinners} (${chosenWinners.length})`
+                : t.acceptSingleWinner}
             </button>
           )}
         </div>

@@ -1,11 +1,31 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function getThemeImagePrecacheEntries(): Array<{url: string; revision: string}> {
+  const dir = path.resolve(__dirname, 'src/assets/images');
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => /\.(jpe?g|png|webp)$/i.test(f))
+    .sort()
+    .map((file) => {
+      const content = fs.readFileSync(path.join(dir, file));
+      const revision = crypto.createHash('md5').update(content).digest('hex');
+      return {
+        url: `src/assets/images/${file}`,
+        revision,
+      };
+    });
+}
+
 export default defineConfig(() => {
+  const themePrecacheEntries = getThemeImagePrecacheEntries();
+
   return {
     base: '/Kelal-Bingo/',
     plugins: [
@@ -13,12 +33,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeManifestIcons: false,
         manifest: {
           id: '/Kelal-Bingo/',
           name: 'Happy Bingo — Offline Hall Manager',
           short_name: 'HappyBingo',
-          description: 'Offline-ready 75-ball Bingo caller with signed cartela unlock and coin recharge packages, Amharic voice packs, and printable cards.',
+          description:
+            'Offline-ready 75-ball Bingo caller with signed cartela unlock and coin recharge packages, Amharic voice packs, and printable cards.',
           theme_color: '#0f172a',
           background_color: '#0f172a',
           display: 'standalone',
@@ -47,9 +68,11 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp3}'],
-          globIgnores: ['assets/aistudio/**'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp3,json}'],
+          globIgnores: ['src/assets/images/**'],
+          additionalManifestEntries: themePrecacheEntries,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallback: '/Kelal-Bingo/index.html',
           runtimeCaching: [
             {
               urlPattern: /\/assets\/audio\/arada\/.*/i,
@@ -72,9 +95,8 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ so subpath URLs like
+      // "src/assets/images/..." resolve in production builds.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -91,8 +113,27 @@ export default defineConfig(() => {
         },
       },
     ],
-    // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
-    // with HMR disabled cannot split React across mismatched .vite/deps hashes.
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+              return 'react-vendor';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'icons-vendor';
+            }
+            if (id.includes('node_modules/qrcode')) {
+              return 'qr-vendor';
+            }
+            if (id.includes('src/data/officialDeck.json')) {
+              return 'official-deck';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },

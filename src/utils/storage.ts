@@ -4,13 +4,27 @@ import {
   AppSettings,
   Cartela,
   IssuedPackageRecord,
+  LedgerAnchor,
   LedgerEntry,
   RoundRecord,
   UsedPackageRecord,
   UserAccount,
 } from '../types/bingo';
 import { getDefaultDeck } from './cartelaDeck';
+import { selectStrongestAnchor } from './ledger';
 import { sha256Hex } from './packageCrypto';
+
+import {
+  BackupDataBundle,
+  BackupEnvelope,
+  buildBackupPayload,
+  idbDelete,
+  idbGet,
+  idbSet,
+  isIndexedDbAvailable,
+  onStorageError,
+  validateAndParseBackup,
+} from './indexedDb';
 
 const KEYS = {
   users: 'hb_users_v1',
@@ -18,6 +32,7 @@ const KEYS = {
   settings: 'hb_settings_v1',
   rounds: 'hb_rounds_v1',
   ledger: 'hb_ledger_v1',
+  ledgerAnchor: 'hb_ledger_anchor_v1',
   usedPkgs: 'hb_used_pkgs_v1',
   issuedPkgs: 'hb_issued_pkgs_v1',
   customDeck: 'hb_custom_deck_v1',
@@ -25,22 +40,202 @@ const KEYS = {
   hallId: 'hb_hall_id_v1',
 };
 
+const ALL_STORAGE_KEYS = Object.values(KEYS);
+const memoryCache = new Map<string, unknown>();
+let idbHydrated = false;
+const localFallbackErrorListeners = new Set<(message: string) => void>();
+
+export function subscribeStorageSaveErrors(cb: (message: string) => void): () => void {
+  const unsubIdb = onStorageError((ev) => {
+    cb(ev.message);
+  });
+  localFallbackErrorListeners.add(cb);
+  return () => {
+    unsubIdb();
+    localFallbackErrorListeners.delete(cb);
+  };
+}
+
+function notifySaveError(message: string) {
+  for (const cb of localFallbackErrorListeners) {
+    try {
+      cb(message);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Hydrate the in-memory mirror from IndexedDB on app boot,
+ * automatically migrating any pre-existing localStorage records into IndexedDB.
+ */
+export async function hydrateStorageFromIndexedDb(): Promise<{
+  migratedCount: number;
+  usedIndexedDb: boolean;
+}> {
+  if (!isIndexedDbAvailable()) {
+    idbHydrated = true;
+    return { migratedCount: 0, usedIndexedDb: false };
+  }
+  let migratedCount = 0;
+  for (const key of ALL_STORAGE_KEYS) {
+    const existing = await idbGet<unknown>(key);
+    if (existing.found) {
+      memoryCache.set(key, existing.value);
+      continue;
+    }
+    // Check legacy localStorage to migrate once into IndexedDB
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      if (raw !== null) {
+        const value =
+          key === KEYS.session || key === KEYS.hallId ? raw : (JSON.parse(raw) as unknown);
+        memoryCache.set(key, value);
+        const ok = await idbSet(key, value);
+        if (ok) migratedCount += 1;
+      }
+    } catch (err) {
+      notifySaveError(
+        `Could not migrate "${key}" from browser storage: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      );
+    }
+  }
+  idbHydrated = true;
+  return { migratedCount, usedIndexedDb: true };
+}
+
 function readJSON<T>(key: string, fallback: T): T {
+  if (idbHydrated && memoryCache.has(key)) {
+    return memoryCache.get(key) as T;
+  }
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw) as T;
+    if (idbHydrated) memoryCache.set(key, parsed);
+    return parsed;
   } catch {
     return fallback;
   }
 }
 
 function writeJSON<T>(key: string, value: T) {
+  memoryCache.set(key, value);
+  if (isIndexedDbAvailable()) {
+    // Primary durable store: IndexedDB (surfaces visible errors via onStorageError)
+    void idbSet(key, value);
+  }
+  // Keep lightweight mirror in localStorage when possible for instant pre-hydration reads
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Handle storage quota silently
+  } catch (err) {
+    if (!isIndexedDbAvailable()) {
+      notifySaveError(
+        `Could not save "${key}": ${err instanceof Error ? err.message : 'Storage quota exceeded'}`,
+      );
+    }
   }
+}
+
+function removeStoredKey(key: string) {
+  memoryCache.delete(key);
+  if (isIndexedDbAvailable()) {
+    void idbDelete(key);
+  }
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore mirror removal error
+  }
+}
+
+function readStringKey(key: string): string | null {
+  if (idbHydrated && memoryCache.has(key)) {
+    const v = memoryCache.get(key);
+    return typeof v === 'string' ? v : null;
+  }
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStringKey(key: string, value: string | null) {
+  if (value === null) {
+    removeStoredKey(key);
+    return;
+  }
+  memoryCache.set(key, value);
+  if (isIndexedDbAvailable()) {
+    void idbSet(key, value);
+  }
+  try {
+    localStorage.setItem(key, value);
+  } catch (err) {
+    if (!isIndexedDbAvailable()) {
+      notifySaveError(
+        `Could not save "${key}": ${err instanceof Error ? err.message : 'Storage quota exceeded'}`,
+      );
+    }
+  }
+}
+
+export async function exportFullBackup(hallId: string): Promise<BackupEnvelope> {
+  const data: BackupDataBundle = {
+    users: loadUsers(),
+    settings: loadSettings(),
+    rounds: loadRounds(),
+    ledger: loadLedger(),
+    ledgerAnchor: loadLedgerAnchor(),
+    usedPkgs: loadUsedPackages(),
+    issuedPkgs: loadIssuedPackages(),
+    customDeck: isUsingCustomDeck() ? loadDeck() : null,
+    activeGame: loadActiveGame(),
+    hallId,
+  };
+  return buildBackupPayload(hallId, data);
+}
+
+export async function restoreFullBackup(
+  rawText: string,
+  options?: { allowRollback?: boolean },
+): Promise<{ ok: true; backup: BackupEnvelope } | { ok: false; error: string }> {
+  const parsed = await validateAndParseBackup(rawText);
+  if (!parsed.ok) return parsed;
+  const { data } = parsed.backup;
+
+  // Guard against silently restoring an older backup to roll back spent balances
+  const existingAnchor = loadLedgerAnchor();
+  const incomingMaxSeq = data.ledger.length > 0 ? (data.ledger[data.ledger.length - 1]?.seq ?? data.ledger.length) : 0;
+  if (
+    existingAnchor &&
+    existingAnchor.maxSeq > 0 &&
+    incomingMaxSeq < existingAnchor.maxSeq &&
+    !options?.allowRollback
+  ) {
+    return {
+      ok: false,
+      error: `Rollback blocked: this backup only has ${incomingMaxSeq} ledger entries, but this device has already recorded ${existingAnchor.maxSeq}.`,
+    };
+  }
+
+  saveUsers(data.users);
+  saveSettings(data.settings);
+  saveRounds(data.rounds);
+  saveLedger(data.ledger);
+  if (data.ledgerAnchor) {
+    saveLedgerAnchor(data.ledgerAnchor);
+  }
+  saveUsedPackages(data.usedPkgs);
+  saveIssuedPackages(data.issuedPkgs);
+  saveCustomDeck(data.customDeck);
+  saveActiveGame(data.activeGame);
+  if (data.hallId && /^HB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.hallId)) {
+    writeStringKey(KEYS.hallId, data.hallId);
+  }
+  return { ok: true, backup: parsed.backup };
 }
 
 export const PBKDF2_ITERATIONS = 120_000;
@@ -172,20 +367,11 @@ export function saveUsers(users: UserAccount[]) {
 }
 
 export function loadSessionUsername(): string | null {
-  try {
-    return localStorage.getItem(KEYS.session);
-  } catch {
-    return null;
-  }
+  return readStringKey(KEYS.session);
 }
 
 export function saveSessionUsername(username: string | null) {
-  try {
-    if (username) localStorage.setItem(KEYS.session, username);
-    else localStorage.removeItem(KEYS.session);
-  } catch {
-    // ignore
-  }
+  writeStringKey(KEYS.session, username);
 }
 
 export function loadSettings(): AppSettings {
@@ -219,6 +405,30 @@ export function saveLedger(entries: LedgerEntry[]) {
   writeJSON(KEYS.ledger, entries);
 }
 
+/**
+ * Dual-anchor reader: compares the checkpoint stored in IndexedDB/memory
+ * against the independent copy in localStorage and always keeps the furthest watermark.
+ */
+export function loadLedgerAnchor(): LedgerAnchor | null {
+  const idbAnchor = idbHydrated && memoryCache.has(KEYS.ledgerAnchor)
+    ? (memoryCache.get(KEYS.ledgerAnchor) as LedgerAnchor | null)
+    : null;
+  let lsAnchor: LedgerAnchor | null = null;
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEYS.ledgerAnchor) : null;
+    if (raw) lsAnchor = JSON.parse(raw) as LedgerAnchor;
+  } catch {
+    lsAnchor = null;
+  }
+  const { anchor } = selectStrongestAnchor(idbAnchor, lsAnchor);
+  return anchor;
+}
+
+export function saveLedgerAnchor(anchor: LedgerAnchor | null) {
+  if (!anchor) removeStoredKey(KEYS.ledgerAnchor);
+  else writeJSON(KEYS.ledgerAnchor, anchor);
+}
+
 export function loadUsedPackages(): UsedPackageRecord[] {
   return readJSON<UsedPackageRecord[]>(KEYS.usedPkgs, []);
 }
@@ -242,18 +452,14 @@ export function loadDeck(): Cartela[] {
 }
 
 export function saveCustomDeck(deck: Cartela[] | null) {
-  if (!deck) {
-    try {
-      localStorage.removeItem(KEYS.customDeck);
-    } catch {
-      // ignore
-    }
-  } else {
-    writeJSON(KEYS.customDeck, deck);
-  }
+  if (!deck) removeStoredKey(KEYS.customDeck);
+  else writeJSON(KEYS.customDeck, deck);
 }
 
 export function isUsingCustomDeck(): boolean {
+  if (idbHydrated) {
+    return memoryCache.has(KEYS.customDeck) && memoryCache.get(KEYS.customDeck) !== null;
+  }
   try {
     return localStorage.getItem(KEYS.customDeck) !== null;
   } catch {
@@ -266,15 +472,8 @@ export function loadActiveGame(): ActiveGameSnapshot | null {
 }
 
 export function saveActiveGame(snapshot: ActiveGameSnapshot | null) {
-  if (!snapshot) {
-    try {
-      localStorage.removeItem(KEYS.activeGame);
-    } catch {
-      // ignore
-    }
-  } else {
-    writeJSON(KEYS.activeGame, snapshot);
-  }
+  if (!snapshot) removeStoredKey(KEYS.activeGame);
+  else writeJSON(KEYS.activeGame, snapshot);
 }
 
 export function getTodayDateKey(): string {
@@ -287,13 +486,9 @@ export function getTodayDateKey(): string {
 
 /** Generate and persist a unique Hall Device ID (e.g. HB-7K4M-9P2X) for device-locked packages */
 export function getOrCreateHallId(): string {
-  try {
-    const existing = localStorage.getItem(KEYS.hallId);
-    if (existing && /^HB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(existing)) {
-      return existing;
-    }
-  } catch {
-    // ignore storage read error
+  const existing = readStringKey(KEYS.hallId);
+  if (existing && /^HB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(existing)) {
+    return existing;
   }
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = new Uint8Array(8);
@@ -305,11 +500,7 @@ export function getOrCreateHallId(): string {
   let raw = '';
   for (let i = 0; i < 8; i++) raw += alphabet[bytes[i] % alphabet.length];
   const id = `HB-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
-  try {
-    localStorage.setItem(KEYS.hallId, id);
-  } catch {
-    // ignore storage write error
-  }
+  writeStringKey(KEYS.hallId, id);
   return id;
 }
 

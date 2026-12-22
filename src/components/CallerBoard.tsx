@@ -28,6 +28,7 @@ import {
   getLetterForNumber,
 } from '../data/constants';
 import { AppSettings, GamePhase, ThemePreset, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import { getTranslations } from '../utils/i18n';
 import { AudioWaveformWidget } from './AudioWaveformWidget';
 import { LotteryDrum3D } from './LotteryDrum3D';
 
@@ -113,6 +114,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   onOpenShuffleProof,
 }) => {
   const isDark = settings.colorMode === 'dark';
+  const t = getTranslations(settings.language);
   const calledSet = new Set(calledNumbers);
   const currentBall = calledNumbers.length > 0 ? calledNumbers[calledNumbers.length - 1] : null;
   const lastFive = calledNumbers.slice(-6, -1).reverse();
@@ -213,11 +215,11 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
       <div className="relative z-10 mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-2.5 px-3 py-2.5 sm:px-5 lg:min-h-0">
         {/* Live Auto-Alert Banner when 1+ active cartelas win */}
         {showWinAlert && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/70 bg-emerald-600/95 px-4 py-2 text-white shadow-xl backdrop-blur-md">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/70 bg-emerald-600/95 px-4 py-2.5 text-white shadow-xl backdrop-blur-md">
             <div className="flex items-center gap-2.5">
               <Trophy className="h-5 w-5 shrink-0 text-amber-200" />
-              <div className="text-xs sm:text-sm font-extrabold">
-                BINGO ALERT: {liveWinners.length === 1 ? 'Cartela' : `${liveWinners.length} Cartelas`}{' '}
+              <div className="text-sm font-extrabold">
+                {t.bingoAlert}: {liveWinners.length === 1 ? t.cards : `${liveWinners.length} ${t.cards}`}{' '}
                 {liveWinners
                   .slice(0, 4)
                   .map((w) => `#${w.cardId}`)
@@ -228,15 +230,15 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {liveWinners.slice(0, 3).map((w) => (
                 <button
                   key={w.cardId}
                   type="button"
                   onClick={() => onOpenWinnerChecker(w.cardId)}
-                  className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] rounded-lg bg-amber-400 px-4 py-2 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300 cursor-pointer whitespace-nowrap"
                 >
-                  Verify #{w.cardId}
+                  {t.verifyCard} #{w.cardId}
                 </button>
               ))}
             </div>
@@ -249,8 +251,8 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
           <div className={`flex flex-col justify-between rounded-2xl border px-4 py-3 lg:col-span-3 ${panelClass}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className={`text-[11px] font-semibold tracking-wider ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-                  ደራሽ · Payout
+                <div className={`text-sm font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                  {t.payoutLabel}
                 </div>
                 <div className="mt-0.5 font-mono-num text-3xl xl:text-4xl font-extrabold leading-none tracking-tight">
                   {isGameActive ? (
@@ -263,24 +265,24 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   )}
                 </div>
               </div>
-              <div className={`text-right text-[11px] leading-tight ${mutedText}`}>
-                <div className="font-mono-num font-bold">Round #{roundNumber}</div>
-                <div className="mt-0.5">{activePattern.label}</div>
+              <div className={`text-right text-sm leading-snug ${mutedText}`}>
+                <div className="font-mono-num font-bold">{t.round} #{roundNumber}</div>
+                <div className="mt-0.5">{settings.language === 'am' ? activePattern.amharic : activePattern.label}</div>
                 {isGameActive && nearWinCount > 0 && liveWinners.length === 0 && (
-                  <div className="mt-0.5 font-bold text-amber-400">{nearWinCount} one away</div>
+                  <div className="mt-0.5 font-bold text-amber-400">{nearWinCount} {t.oneAway}</div>
                 )}
               </div>
             </div>
 
             <div>
-              <div className={`mt-2 flex items-center justify-between gap-1.5 border-t pt-2 text-[11px] ${isDark ? 'border-white/10 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
-                <span>Cards <strong className="font-mono-num">{selectedCartelaIds.length}</strong></span>
+              <div className={`mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t pt-2 text-sm ${isDark ? 'border-white/10 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
+                <span>{t.cards} <strong className="font-mono-num">{selectedCartelaIds.length}</strong></span>
                 <span aria-hidden="true">·</span>
-                <span>Stake <strong className="font-mono-num">{isGameActive ? `${stakePerCard}` : '--'}</strong></span>
+                <span>{t.stake} <strong className="font-mono-num">{isGameActive ? `${stakePerCard}` : '--'}</strong></span>
                 <span aria-hidden="true">·</span>
-                <span>Called <strong className="font-mono-num">{calledNumbers.length}/75</strong></span>
+                <span>{t.called} <strong className="font-mono-num">{calledNumbers.length}/75</strong></span>
               </div>
-              <div className={`mt-1.5 h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-white/10' : 'bg-slate-200'}`}>
+              <div className={`mt-1.5 h-2 w-full overflow-hidden rounded-full ${isDark ? 'bg-white/10' : 'bg-slate-200'}`}>
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-amber-500 to-red-500 transition-all duration-300"
                   style={{ width: `${(calledNumbers.length / 75) * 100}%` }}
@@ -289,36 +291,36 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
             </div>
           </div>
 
-          {/* Center Stage: Giant Current Ball + Amharic Callout + Last 5 */}
-          <div className={`flex flex-col justify-center rounded-2xl border px-4 py-2.5 lg:col-span-6 ${panelClass}`}>
-            <div className="flex w-full items-center justify-between gap-2 text-[11px]">
+          {/* Center Stage: Very Large Current Ball + Amharic Callout + Last 5 */}
+          <div className={`flex flex-col justify-center rounded-2xl border px-4 py-3 lg:col-span-6 ${panelClass}`}>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 text-sm">
               <button
                 type="button"
                 onClick={onCopyPhone}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                   isDark ? 'bg-white/8 text-slate-200 hover:bg-white/15' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
-                title="Click to copy support number"
+                title="Copy support phone number"
               >
-                <Phone className="h-3 w-3 text-amber-500" />
+                <Phone className="h-4 w-4 text-amber-500 shrink-0" />
                 <span className="font-mono-num">{settings.contactPhone}</span>
               </button>
 
-              <div className="font-semibold">
-                {phase === 'PRE_GAME' && <span className={mutedText}>Ready to start</span>}
-                {phase === 'SHUFFLING' && <span className="text-amber-400">Shuffling balls...</span>}
+              <div className="font-semibold text-sm">
+                {phase === 'PRE_GAME' && <span className={mutedText}>{t.readyToStart}</span>}
+                {phase === 'SHUFFLING' && <span className="text-amber-400">{t.shuffling}</span>}
                 {phase === 'RUNNING' && (
                   <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
-                    Live · {autoPlayEnabled ? `Auto ${settings.autoPlaySeconds}s` : 'Manual'}
+                    {t.live} · {autoPlayEnabled ? `${t.auto} ${settings.autoPlaySeconds}s` : t.manual}
                   </span>
                 )}
-                {phase === 'PAUSED' && <span className={isDark ? 'text-amber-300' : 'text-amber-700'}>Paused</span>}
-                {phase === 'WINNER_SHOWN' && <span className="text-emerald-400">Winner Verified</span>}
+                {phase === 'PAUSED' && <span className={isDark ? 'text-amber-300' : 'text-amber-700'}>{t.paused}</span>}
+                {phase === 'WINNER_SHOWN' && <span className="text-emerald-400">{t.winnerVerified}</span>}
                 {isGameActive && shuffleCommitHash && onOpenShuffleProof && (
                   <button
                     type="button"
                     onClick={onOpenShuffleProof}
-                    className="ml-2 inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                    className="ml-2 inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono-num text-xs font-bold text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
                     title="View pre-round SHA-256 shuffle commitment"
                   >
                     Fairness {shuffleCommitHash.slice(0, 6)}
@@ -326,7 +328,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <AudioWaveformWidget
                   onClick={onOpenAudioSettings}
                   isDark={isDark}
@@ -336,63 +338,59 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 <button
                   type="button"
                   onClick={onOpenTvDisplay}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                     isDark ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                   }`}
-                  title="Open full-screen TV hall display"
                 >
-                  <Tv className="h-3 w-3" />
-                  <span className="hidden sm:inline">TV</span>
+                  <Tv className="h-4 w-4 shrink-0" />
+                  <span>{t.tvDisplay}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenSessionStats}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                     isDark ? 'bg-sky-500/20 text-sky-300 hover:bg-sky-500/30' : 'bg-sky-100 text-sky-800 hover:bg-sky-200'
                   }`}
-                  title="Quick session stats"
                 >
-                  <BarChart3 className="h-3 w-3" />
-                  <span className="hidden sm:inline">Stats</span>
+                  <BarChart3 className="h-4 w-4 shrink-0" />
+                  <span>{t.stats}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenSpectatorQR}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                     isDark ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'
                   }`}
-                  title="Share live spectator QR code or phone cartela"
                 >
-                  <QrCode className="h-3 w-3" />
-                  <span className="hidden sm:inline">QR</span>
+                  <QrCode className="h-4 w-4 shrink-0" />
+                  <span>{t.qr}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenAudioSettings}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                     isDark ? 'bg-white/8 text-amber-300 hover:bg-white/15' : 'bg-slate-100 text-amber-700 hover:bg-slate-200'
                   }`}
-                  title="Audio mixer & voice packs"
                 >
-                  <SlidersHorizontal className="h-3 w-3" />
-                  <span className="hidden sm:inline">Audio</span>
+                  <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                  <span>{t.audio}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onToggleSound}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold transition cursor-pointer ${
                     isDark ? 'bg-white/8 text-slate-200 hover:bg-white/15' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  {settings.soundEnabled ? <Volume2 className="h-3 w-3 text-emerald-500" /> : <VolumeX className="h-3 w-3 text-red-500" />}
-                  <span>{settings.soundEnabled ? 'Sound' : 'Muted'}</span>
+                  {settings.soundEnabled ? <Volume2 className="h-4 w-4 text-emerald-500 shrink-0" /> : <VolumeX className="h-4 w-4 text-red-500 shrink-0" />}
+                  <span>{settings.soundEnabled ? t.soundOn : t.soundOff}</span>
                 </button>
               </div>
             </div>
 
-            <div className="perspective-tumbler mt-1.5 flex w-full items-center justify-center gap-4 sm:gap-6">
-              {/* Giant golden-ring 3D tumbler current ball */}
-              <div className="perspective-tumbler relative flex h-24 w-24 xl:h-[104px] xl:w-[104px] shrink-0 items-center justify-center">
+            <div className="perspective-tumbler mt-2 flex w-full items-center justify-center gap-4 sm:gap-6">
+              {/* Very large golden-ring 3D tumbler current ball */}
+              <div className="perspective-tumbler relative flex h-28 w-28 sm:h-[118px] sm:w-[118px] shrink-0 items-center justify-center">
                 <div
                   className={`absolute inset-0 rounded-full ${
                     isTumbling
@@ -404,14 +402,14 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   style={{
                     background:
                       'conic-gradient(from 0deg, #f59e0b, #fef08a, #b45309, #fbbf24, #d97706, #f59e0b)',
-                    padding: '4px',
+                    padding: '5px',
                   }}
                 >
                   <div className={`h-full w-full rounded-full ${isDark ? 'bg-slate-950' : 'bg-white'}`} />
                 </div>
                 <div
                   key={isTumbling ? `roll-${dropSeq}` : `settle-${dropSeq}-${currentBall ?? 'idle'}`}
-                  className={`relative z-10 flex h-[76px] w-[76px] xl:h-[84px] xl:w-[84px] flex-col items-center justify-center rounded-full text-white ${
+                  className={`relative z-10 flex h-[92px] w-[92px] sm:h-[98px] sm:w-[98px] flex-col items-center justify-center rounded-full text-white ${
                     displayedBall
                       ? isTumbling
                         ? 'animate-tumbler-spin bingo-ball-latest text-slate-950'
@@ -424,18 +422,18 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   {displayedBall ? (
                     <>
                       <span
-                        className={`text-[11px] font-extrabold tracking-widest leading-none ${
+                        className={`text-sm font-extrabold tracking-widest leading-none ${
                           isTumbling ? 'text-slate-900/80' : 'text-amber-200'
                         }`}
                       >
                         {getLetterForNumber(displayedBall)}
                       </span>
-                      <span className="font-mono-num text-3xl xl:text-4xl font-extrabold leading-none">
+                      <span className="font-mono-num text-4xl sm:text-5xl font-black leading-none">
                         {displayedBall}
                       </span>
                     </>
                   ) : (
-                    <span className="font-mono-num text-2xl font-bold text-slate-300">--</span>
+                    <span className="font-mono-num text-3xl font-bold text-slate-300">--</span>
                   )}
                 </div>
               </div>
@@ -444,10 +442,10 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
               <div className="min-w-0 flex-1">
                 {currentBall ? (
                   <div>
-                    <div className="truncate text-base xl:text-xl font-extrabold leading-tight">
+                    <div className="truncate text-lg xl:text-2xl font-extrabold leading-tight">
                       {isTumbling ? (
                         <span className={isDark ? 'text-amber-300' : 'text-amber-700'}>
-                          Rolling next ball...
+                          {t.rollingNext}
                         </span>
                       ) : (
                         <>
@@ -459,12 +457,12 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                       )}
                     </div>
                     {!isTumbling && settings.showAmharicNicknames && currentNickname ? (
-                      <div className={`truncate text-xs font-medium ${mutedText}`}>
+                      <div className={`truncate text-sm font-medium ${mutedText}`}>
                         “{currentNickname.am}” · {currentNickname.translit}
                       </div>
                     ) : (
-                      <div className={`text-[11px] ${mutedText}`}>
-                        {calledNumbers.length} called · {75 - calledNumbers.length} left
+                      <div className={`text-sm ${mutedText}`}>
+                        {calledNumbers.length} {t.called} · {75 - calledNumbers.length} {t.left}
                       </div>
                     )}
                   </div>
@@ -543,8 +541,8 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
             </div>
           </div>
 
-          {/* Right Control Rail */}
-          <div className={`flex flex-col justify-between gap-1.5 rounded-2xl border p-3 lg:col-span-3 ${panelClass}`}>
+          {/* Right Control Rail — Big >=44px targets, >=14px labels, every icon labeled */}
+          <div className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 lg:col-span-3 ${panelClass}`}>
             {!isGameActive ? (
               <>
                 <button
@@ -552,17 +550,17 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   disabled={!canOperate}
                   onClick={selectedCartelaIds.length > 0 ? onStartGameClick : onSelectCartelas}
                   title={!canOperate ? 'Only owners and operators can start rounds' : undefined}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-red-900/25 transition hover:bg-red-500 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-base font-extrabold text-white shadow-lg shadow-red-900/25 transition hover:bg-red-500 disabled:opacity-45 cursor-pointer whitespace-nowrap"
                 >
                   {selectedCartelaIds.length > 0 ? (
                     <>
-                      <Play className="h-4 w-4 fill-current" />
-                      {canOperate ? 'Start Game' : 'View Only'}
+                      <Play className="h-5 w-5 fill-current" />
+                      {canOperate ? t.startGame : 'View Only'}
                     </>
                   ) : (
                     <>
-                      <Grid3X3 className="h-4 w-4" />
-                      {canOperate ? 'Select Cartelas' : 'View Only'}
+                      <Grid3X3 className="h-5 w-5" />
+                      {canOperate ? t.selectCartelas : 'View Only'}
                     </>
                   )}
                 </button>
@@ -571,65 +569,64 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   <button
                     type="button"
                     onClick={onSelectCartelas}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-sm font-semibold transition cursor-pointer whitespace-nowrap ${
                       isDark
                         ? 'border-white/15 bg-white/6 text-white hover:bg-white/14'
                         : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    <Grid3X3 className="h-3.5 w-3.5 shrink-0" />
-                    {selectedCartelaIds.length > 0 ? 'Change' : 'Pick'}
+                    <Grid3X3 className="h-4 w-4 shrink-0" />
+                    <span>{selectedCartelaIds.length > 0 ? t.changeCards : t.pickCards}</span>
                   </button>
                   <button
                     type="button"
                     onClick={onViewCartelas}
                     disabled={selectedCartelaIds.length === 0}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-sm font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
                       isDark
                         ? 'border-white/15 bg-white/6 text-white hover:bg-white/14'
                         : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
                     }`}
                   >
-                    <Eye className="h-3.5 w-3.5 shrink-0" />
-                    ({selectedCartelaIds.length})
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span>{selectedCartelaIds.length}</span>
                   </button>
                   <button
                     type="button"
                     onClick={onPreviewShuffle}
                     disabled={!onPreviewShuffle}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-sm font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
                       isDark
                         ? 'border-amber-400/35 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
                         : 'border-amber-400/60 bg-amber-50 text-amber-800 hover:bg-amber-100'
                     }`}
-                    title="Preview the 3D lottery drum shuffle"
                   >
-                    <Shuffle className="h-3.5 w-3.5 shrink-0" />
-                    Shuffle
+                    <Shuffle className="h-4 w-4 shrink-0" />
+                    <span>{t.shuffle}</span>
                   </button>
                 </div>
 
-                <div className={`flex items-center justify-between rounded-lg border px-2.5 py-1 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
-                  <span className={`text-[11px] font-semibold ${mutedText}`}>Auto speed</span>
+                <div className={`flex min-h-[44px] items-center justify-between rounded-lg border px-3 py-1 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
+                  <span className={`text-sm font-semibold ${mutedText}`}>{t.autoSpeed}</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onChangeSpeed(-1)}
-                      className={`rounded p-0.5 cursor-pointer ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
-                      aria-label="Faster"
+                      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg cursor-pointer ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
+                      aria-label={t.faster}
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-4 w-4" />
                     </button>
-                    <span className="font-mono-num min-w-[2rem] text-center text-xs font-bold">
+                    <span className="font-mono-num min-w-[2.5rem] text-center text-sm font-bold">
                       {settings.autoPlaySeconds}s
                     </span>
                     <button
                       type="button"
                       onClick={() => onChangeSpeed(1)}
-                      className={`rounded p-0.5 cursor-pointer ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
-                      aria-label="Slower"
+                      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg cursor-pointer ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
+                      aria-label={t.slower}
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
@@ -639,118 +636,181 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenWinnerChecker(liveWinners[0]?.cardId)}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2 text-xs xl:text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-900/25 transition hover:bg-amber-400 cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2 text-base font-extrabold text-slate-950 shadow-lg shadow-amber-900/25 transition hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                 >
-                  <Trophy className="h-4 w-4" />
-                  BINGO! Check Winner
+                  <Trophy className="h-5 w-5 shrink-0" />
+                  <span>{t.checkWinner}</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={onTogglePause}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                       phase === 'PAUSED'
                         ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                         : isDark
-                          ? 'bg-white/12 text-white hover:bg-white/20'
+                          ? 'bg-white/14 text-white hover:bg-white/22'
                           : 'bg-slate-800 text-white hover:bg-slate-700'
                     }`}
                   >
-                    {phase === 'PAUSED' ? <><Play className="h-3 w-3 fill-current" />Resume</> : <><Pause className="h-3 w-3" />Pause</>}
+                    {phase === 'PAUSED' ? (
+                      <>
+                        <Play className="h-4 w-4 fill-current shrink-0" />
+                        <span>{t.resume}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="h-4 w-4 shrink-0" />
+                        <span>{t.pause}</span>
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={onNextBall}
                     disabled={calledNumbers.length >= 75}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold transition cursor-pointer whitespace-nowrap disabled:opacity-40 ${
                       isDark ? 'border-white/15 bg-white/8 text-white hover:bg-white/16' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    <SkipForward className="h-3 w-3" />
-                    Next Ball
+                    <SkipForward className="h-4 w-4 shrink-0" />
+                    <span>{t.nextBall}</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1">
+                {/* Big Speed - / + row during active play */}
+                <div className={`flex min-h-[44px] items-center justify-between rounded-xl border px-2 py-0.5 ${isDark ? 'border-white/12 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
+                  <button
+                    type="button"
+                    disabled={!canOperate}
+                    onClick={() => onChangeSpeed(-1)}
+                    className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-sm font-bold cursor-pointer disabled:opacity-40 ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
+                  >
+                    <Minus className="h-4 w-4" />
+                    <span>{t.faster}</span>
+                  </button>
+                  <span className="font-mono-num text-sm font-extrabold">{settings.autoPlaySeconds}s</span>
+                  <button
+                    type="button"
+                    disabled={!canOperate}
+                    onClick={() => onChangeSpeed(1)}
+                    className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-sm font-bold cursor-pointer disabled:opacity-40 ${isDark ? 'hover:bg-white/15' : 'hover:bg-slate-200'}`}
+                  >
+                    <span>{t.slower}</span>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={onViewCartelas}
-                    className={`inline-flex items-center justify-center gap-0.5 rounded-lg border py-1 text-[11px] font-semibold cursor-pointer ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold cursor-pointer ${
                       isDark ? 'border-white/12 bg-white/5 hover:bg-white/12' : 'border-slate-200 bg-white hover:bg-slate-100'
                     }`}
-                    title="View active cartelas"
                   >
-                    <Eye className="h-3 w-3" />
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span>{t.viewCards}</span>
                   </button>
                   <button
                     type="button"
                     disabled={!canOperate}
                     onClick={onToggleAutoPlay}
-                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-bold cursor-pointer disabled:opacity-40 ${
                       autoPlayEnabled
                         ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
                         : isDark
                           ? 'border-white/12 bg-white/5 text-slate-300'
                           : 'border-slate-200 bg-white text-slate-600'
                     }`}
-                    title="Toggle auto draw"
                   >
-                    <CheckCircle2 className="h-3 w-3 mr-0.5" />
-                    Auto
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{t.auto}</span>
                   </button>
                   {canUndoLastBall && onUndoLastBall ? (
                     <button
                       type="button"
                       onClick={onUndoLastBall}
-                      className="inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
-                      title="Undo last manual ball (logged)"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-sm font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
                     >
-                      Undo
+                      <RotateCcw className="h-4 w-4 shrink-0" />
+                      <span>{t.undo}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={!canOperate}
-                      onClick={() => onChangeSpeed(-1)}
-                      className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-mono-num font-bold cursor-pointer disabled:opacity-40 ${
-                        isDark ? 'border-white/12 bg-white/5 hover:bg-white/12' : 'border-slate-200 bg-white hover:bg-slate-100'
+                      onClick={onNewRound}
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold cursor-pointer disabled:opacity-40 ${
+                        isDark ? 'border-white/12 bg-white/5 hover:bg-red-500/20 hover:text-red-200' : 'border-slate-200 bg-white hover:bg-red-50 hover:text-red-700'
                       }`}
-                      title="Cycle faster"
                     >
-                      -
+                      <RotateCcw className="h-4 w-4 shrink-0" />
+                      <span>{t.cancelRound}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={!canOperate}
-                    onClick={onNewRound}
-                    className={`inline-flex items-center justify-center rounded-lg border py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40 ${
-                      isDark ? 'border-white/12 bg-white/5 hover:bg-red-500/20 hover:text-red-200' : 'border-slate-200 bg-white hover:bg-red-50 hover:text-red-700'
-                    }`}
-                    title="Cancel round (requires reason & refunds fee)"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
                 </div>
               </>
             )}
           </div>
         </div>
 
-        {/* Full 5 × 15 B-I-N-G-O Master Board — stretches to fill remaining viewport height with BIGGER balls */}
+        {/* Full 75-Number Master Board — ZERO sideways scroll on phone, laptop, AND TV */}
         <div className={`flex flex-1 flex-col rounded-2xl border p-2.5 sm:p-3.5 lg:min-h-0 ${panelClass}`}>
-          <div className="flex flex-1 flex-col justify-between gap-1.5 sm:gap-2 overflow-x-auto lg:min-h-0">
+          {/* Mobile / Portrait vertical 5-column board (no horizontal scroll!) */}
+          <div className="grid grid-cols-5 gap-1.5 lg:hidden">
+            {BINGO_LETTERS.map((letter) => {
+              const [start, end] = LETTER_RANGES[letter];
+              const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+              return (
+                <div key={`mob-col-${letter}`} className="flex flex-col gap-1">
+                  <div className="flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-lg font-black text-slate-950 shadow-sm">
+                    {letter}
+                  </div>
+                  {nums.map((num) => {
+                    const isCalled = calledSet.has(num);
+                    const isLatest = currentBall === num;
+                    const isHot = !isLatest && lastThreeRoundBallSet.has(num);
+                    return (
+                      <button
+                        key={`mob-${num}`}
+                        type="button"
+                        onClick={() => {
+                          if (canManualCall && !isCalled) onManualCallNumber(num);
+                        }}
+                        disabled={!canManualCall || isCalled}
+                        className={`font-mono-num relative flex min-h-[44px] w-full items-center justify-center rounded-xl text-base font-extrabold leading-none transition ${
+                          isLatest
+                            ? 'bingo-ball-latest text-slate-950'
+                            : isCalled
+                              ? `bingo-ball-called text-white ${isHot ? 'ring-2 ring-amber-300/80' : ''}`
+                              : isDark
+                                ? 'bingo-ball-idle-dark text-slate-100'
+                                : 'bingo-ball-idle-light text-slate-900'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Laptop / TV classic 5 × 15 landscape board (zero horizontal scroll!) */}
+          <div className="hidden lg:flex flex-1 flex-col justify-between gap-1.5 sm:gap-2 lg:min-h-0">
             {BINGO_LETTERS.map((letter) => {
               const [start, end] = LETTER_RANGES[letter];
               const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
               return (
                 <div
                   key={letter}
-                  className="grid min-w-[780px] flex-1 grid-cols-[54px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+                  className="grid flex-1 grid-cols-[54px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
                 >
                   {/* Row anchor letter badge */}
-                  <div className="flex h-full min-h-[42px] max-h-[78px] w-full items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-2xl xl:text-3xl font-black text-slate-950 shadow-md">
+                  <div className="flex h-full min-h-[44px] max-h-[78px] w-full items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-2xl xl:text-3xl font-black text-slate-950 shadow-md">
                     {letter}
                   </div>
                   {nums.map((num) => {
@@ -774,7 +834,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                                 : 'Manual calling is disabled by owner'
                             : `Start a game to draw ${letter}-${num}`
                         }${isHot ? ' · Hot (last 3 rounds)' : ''}`}
-                        className={`font-mono-num relative mx-auto flex h-full w-full max-h-[78px] min-h-[42px] items-center justify-center rounded-full text-[clamp(1.05rem,1.85vw,1.75rem)] font-extrabold leading-none transition-transform duration-150 ${
+                        className={`font-mono-num relative mx-auto flex h-full w-full max-h-[78px] min-h-[44px] items-center justify-center rounded-full text-[clamp(1.05rem,1.8vw,1.75rem)] font-extrabold leading-none transition-transform duration-150 ${
                           isLatest
                             ? 'bingo-ball-latest scale-105 text-slate-950'
                             : isCalled

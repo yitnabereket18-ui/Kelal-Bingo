@@ -16,14 +16,12 @@ import {
 import {
   AMHARIC_NUMBERS,
   ARADA_NICKNAMES,
-  REFERENCE_ARADA_AUDIO_URL,
   getLetterForNumber,
 } from '../data/constants';
 import { listCustomClipKeys, saveCustomClip } from '../utils/audioEngine';
 import {
   computePeaks,
   decodeAudioFromFile,
-  decodeAudioFromUrl,
   formatTimeSec,
   sliceBufferToWavBlob,
 } from '../utils/audioSlicer';
@@ -124,26 +122,6 @@ export const AudioSlicerModal: React.FC<AudioSlicerModalProps> = ({
     if (viewOffset > maxOff) setViewOffset(maxOff);
   }, [duration, visibleWindow, viewOffset]);
 
-  const loadBuiltIn = async () => {
-    stopPlayback();
-    setLoading(true);
-    setError(null);
-    try {
-      const buf = await decodeAudioFromUrl(REFERENCE_ARADA_AUDIO_URL);
-      setBuffer(buf);
-      setPeaks(computePeaks(buf, 3200));
-      setSourceName('Bingo_1.mp3 (Built-in Arada Recording)');
-      setStartSec(0);
-      setEndSec(Math.min(buf.duration, 2.5));
-      setPlayheadSec(0);
-      setZoom(8);
-      setViewOffset(0);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to decode built-in recording.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleUploadFile = async (file: File | undefined) => {
     if (!file) return;
@@ -336,7 +314,7 @@ export const AudioSlicerModal: React.FC<AudioSlicerModalProps> = ({
             <div>
               <h2 className="text-lg font-extrabold">In-App Audio Slicer</h2>
               <p className="text-xs text-[var(--fg-muted)]">
-                Cut individual announcer clips from Bingo_1.mp3 or any recording — saved 100% offline.
+                Cut individual announcer clips from any local audio recording — saved 100% offline.
               </p>
             </div>
           </div>
@@ -361,16 +339,6 @@ export const AudioSlicerModal: React.FC<AudioSlicerModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Source loader */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={loadBuiltIn}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
-            >
-              <Play className="h-3.5 w-3.5" />
-              {loading ? 'Decoding...' : 'Load Bingo_1.mp3 (Arada Track)'}
-            </button>
-
             <input
               ref={fileInputRef}
               type="file"
@@ -386,10 +354,10 @@ export const AudioSlicerModal: React.FC<AudioSlicerModalProps> = ({
               type="button"
               disabled={loading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2 text-xs font-bold hover:border-amber-500 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
-              Load Other Audio File
+              {loading ? 'Decoding...' : 'Load Audio File'}
             </button>
 
             {sourceName && (

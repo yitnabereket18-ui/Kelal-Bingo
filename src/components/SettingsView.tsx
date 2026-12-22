@@ -25,7 +25,6 @@ import {
 import {
   AMBIENCE_PRESETS,
   PATTERN_OPTIONS,
-  REFERENCE_ARADA_AUDIO_URL,
   THEME_PRESETS,
   VOICE_PACKS,
 } from '../data/constants';
@@ -49,7 +48,10 @@ import {
 } from '../utils/audioEngine';
 import { parseCustomDeckJson, serializeDeckJson, validateDeck } from '../utils/cartelaDeck';
 import { downloadTextFile } from '../utils/packageCrypto';
+import { LedgerIntegrityReport } from '../utils/ledger';
+import { BackupRestoreCard } from './BackupRestoreCard';
 import { CloudSyncCard } from './CloudSyncCard';
+import { LedgerIntegrityCard } from './LedgerIntegrityCard';
 import { LogoGeneratorTool } from './LogoGeneratorTool';
 import { OfflineDiagnosticsCard } from './OfflineDiagnosticsCard';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -77,6 +79,13 @@ interface SettingsViewProps {
   onCloudSyncNow?: () => Promise<void>;
   lastCloudSyncSummary?: string | null;
   audioClipsVersion?: number;
+  roundsCount?: number;
+  usersCount?: number;
+  onBackupRestored?: () => void;
+  ledgerIntegrity?: LedgerIntegrityReport | null;
+  ledgerAnchorMaxSeq?: number;
+  checkingLedger?: boolean;
+  onVerifyLedger?: () => void;
   onNotify: (text: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
@@ -103,6 +112,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onCloudSyncNow,
   lastCloudSyncSummary,
   audioClipsVersion = 0,
+  roundsCount = 0,
+  usersCount = 1,
+  onBackupRestored,
+  ledgerIntegrity = null,
+  ledgerAnchorMaxSeq = 0,
+  checkingLedger = false,
+  onVerifyLedger,
   onNotify,
 }) => {
   const kmtfRef = useRef<HTMLInputElement>(null);
@@ -113,7 +129,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [kmtfMsg, setKmtfMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [validationReport, setValidationReport] = useState<DeckValidationReport | null>(null);
   const [customClipCount, setCustomClipCount] = useState(0);
-  const [playingSample, setPlayingSample] = useState(false);
 
   useEffect(() => {
     listCustomClipKeys().then((keys) => setCustomClipCount(keys.length));
@@ -811,30 +826,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Built-in Reference Arada Track player */}
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold">Uploaded Arada Voice Reference Track</div>
-              <div className="text-[11px] text-[var(--fg-muted)]">
-                Preview your attached Amharic announcer recording (Bingo_1.mp3)
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPlayingSample((v) => !v)}
-              className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-            >
-              {playingSample ? 'Hide Player' : 'Preview Audio'}
-            </button>
+          <div className="text-xs font-bold">Offline Arada Voice Pack Ready</div>
+          <div className="mt-0.5 text-[11px] text-[var(--fg-muted)]">
+            All 76 sliced clips (Start + B1–O75, ~1.6 MB total) are bundled and precached directly for airplane-mode play. The original 12 MB raw track was removed from <span className="font-mono-num">public/</span> to keep downloads fast.
           </div>
-          {playingSample && (
-            <audio
-              controls
-              src={REFERENCE_ARADA_AUDIO_URL}
-              className="mt-3 w-full"
-            />
-          )}
         </div>
       </div>
 
@@ -958,6 +954,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onSyncNow={onCloudSyncNow}
         lastSyncSummary={lastCloudSyncSummary}
         onNotify={onNotify}
+      />
+
+      {/* One-Click Checksum-Verified Backup & Restore (IndexedDB) */}
+      <BackupRestoreCard
+        hallId={hallId}
+        roundsCount={roundsCount}
+        usersCount={usersCount}
+        hasActiveRound={isRoundActive}
+        onRestored={() => onBackupRestored?.()}
+        onNotify={onNotify}
+      />
+
+      {/* Signed Append-Only Balance Ledger & Browser Security Limits */}
+      <LedgerIntegrityCard
+        report={ledgerIntegrity}
+        anchorMaxSeq={ledgerAnchorMaxSeq}
+        checking={checkingLedger}
+        onRecheck={() => onVerifyLedger?.()}
       />
 
       {/* Offline Service Worker, Audio & Package Integrity Diagnostics */}

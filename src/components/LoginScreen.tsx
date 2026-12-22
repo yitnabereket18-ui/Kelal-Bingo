@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Phone, ShieldCheck, Upload, User, UserPlus } from 'lucide-react';
 import { appAssetUrl } from '../data/constants';
-import { UserAccount } from '../types/bingo';
+import { ActivationPackage, UserAccount } from '../types/bingo';
 import { BLOCKED_CARTELA_IDS, OFFICIAL_DECK_COUNT, isCardBlocked } from '../utils/cartelaDeck';
 import { verifyActivationPackage } from '../utils/packageCrypto';
 import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from '../utils/storage';
@@ -14,7 +14,7 @@ interface LoginScreenProps {
   hallName?: string;
   logoDataUrl?: string | null;
   onLogin: (user: UserAccount) => void;
-  onCreateAccount: (user: UserAccount, pkgId?: string) => void;
+  onCreateAccount: (user: UserAccount, pkgId?: string, signedPkg?: ActivationPackage) => void;
   usedPkgIds: Set<string>;
   onCopyPhone: () => void;
   onOpenAdmin: () => void;
@@ -187,7 +187,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       createdAt: new Date().toISOString(),
       active: true,
     };
-    onCreateAccount(newUser, res.pkg.pkgId);
+    onCreateAccount(newUser, res.pkg.pkgId, res.pkg);
   };
 
   const usableCardCount = OFFICIAL_DECK_COUNT - BLOCKED_CARTELA_IDS.length;

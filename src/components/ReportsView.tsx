@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Download, ShieldCheck, Trash2 } from 'lucide-react';
+import { Calendar, Download, Printer, ShieldCheck, Trash2 } from 'lucide-react';
 import { RoundRecord } from '../types/bingo';
+import { AppLang, getTranslations } from '../utils/i18n';
 import { downloadTextFile } from '../utils/packageCrypto';
 import { getTodayDateKey } from '../utils/storage';
 import { ShuffleProofModal } from './RoundActionModals';
@@ -8,14 +9,26 @@ import { ShuffleProofModal } from './RoundActionModals';
 interface ReportsViewProps {
   rounds: RoundRecord[];
   canClearRounds: boolean;
+  language?: AppLang;
+  hallName?: string;
   onClearRounds: () => void;
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds, onClearRounds }) => {
-  const [dateFilter, setDateFilter] = useState<'today' | 'all' | 'custom'>('all');
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  rounds,
+  canClearRounds,
+  language = 'en',
+  hallName = 'Happy Bingo',
+  onClearRounds,
+}) => {
+  const t = getTranslations(language);
+  const [dateFilter, setDateFilter] = useState<'today' | 'all' | 'custom'>('today');
   const [customDate, setCustomDate] = useState(getTodayDateKey());
   const [confirmClear, setConfirmClear] = useState(false);
   const [proofRound, setProofRound] = useState<RoundRecord | null>(null);
+
+  const reportPeriodLabel =
+    dateFilter === 'today' ? getTodayDateKey() : dateFilter === 'custom' ? customDate : t.allTime;
 
   const filtered = useMemo(() => {
     const today = getTodayDateKey();
@@ -92,49 +105,76 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
         r.shuffleCommitHash ?? '',
       ].join(',');
     });
-    downloadTextFile(`happy-bingo-report-${customDate}.csv`, [header.join(','), ...rows].join('\n'), 'text/csv');
+    const summaryRow = [
+      'TOTAL',
+      reportPeriodLabel,
+      '',
+      '',
+      '',
+      stats.pot,
+      '',
+      '',
+      `"${stats.rounds} completed / ${stats.cancelled} cancelled"`,
+      stats.payout,
+      stats.income,
+      '',
+      'summary',
+      '',
+      stats.refunded,
+      '',
+    ].join(',');
+    const fileStamp = dateFilter === 'all' ? 'all' : dateFilter === 'custom' ? customDate : getTodayDateKey();
+    downloadTextFile(
+      `happy-bingo-daily-close-${fileStamp}.csv`,
+      [header.join(','), ...rows, summaryRow].join('\n'),
+      'text/csv',
+    );
+  };
+
+  const handlePrint = () => {
+    window.print();
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6 print:p-0">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Game Reports</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t.reportsTitle}</h1>
           <p className="mt-1 text-sm text-[var(--fg-muted)]">
-            Daily round ledger, prize payouts, and net house income stored locally offline.
+            {hallName} · {reportPeriodLabel} — {t.reportsSubtitle}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <div className="flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => setDateFilter('today')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              className={`min-h-[44px] rounded-lg px-3.5 text-sm font-bold cursor-pointer ${
                 dateFilter === 'today' ? 'bg-[var(--surface)] text-[var(--fg)] shadow-sm' : 'text-[var(--fg-muted)]'
               }`}
             >
-              Today
+              {t.today}
             </button>
             <button
               type="button"
               onClick={() => setDateFilter('all')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              className={`min-h-[44px] rounded-lg px-3.5 text-sm font-bold cursor-pointer ${
                 dateFilter === 'all' ? 'bg-[var(--surface)] text-[var(--fg)] shadow-sm' : 'text-[var(--fg-muted)]'
               }`}
             >
-              All Time
+              {t.allTime}
             </button>
             <button
               type="button"
               onClick={() => setDateFilter('custom')}
-              className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-bold cursor-pointer ${
                 dateFilter === 'custom' ? 'bg-[var(--surface)] text-[var(--fg)] shadow-sm' : 'text-[var(--fg-muted)]'
               }`}
             >
-              <Calendar className="h-3.5 w-3.5" />
-              Date
+              <Calendar className="h-4 w-4" />
+              {t.customDate}
             </button>
           </div>
 
@@ -143,54 +183,98 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
               type="date"
               value={customDate}
               onChange={(e) => setCustomDate(e.target.value)}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold"
+              className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold"
             />
           )}
 
           <button
             type="button"
+            onClick={handlePrint}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-bold hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="h-4 w-4" />
+            {t.printDailyClose}
+          </button>
+
+          <button
+            type="button"
             onClick={exportCsv}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-bold text-white hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-white hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
           >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
+            <Download className="h-4 w-4" />
+            {t.exportCsv}
           </button>
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <div className="text-xs font-semibold text-[var(--fg-muted)]">Total Rounds</div>
-          <div className="mt-1 font-mono-num text-3xl font-extrabold">{stats.rounds}</div>
+      {/* Daily Close Summary Card */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold">{t.dailyCloseTitle}</h2>
+          <span className="font-mono-num text-sm font-semibold text-[var(--fg-muted)]">
+            {hallName} · {reportPeriodLabel}
+          </span>
         </div>
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <div className="text-xs font-semibold text-[var(--fg-muted)]">Total Pot</div>
-          <div className="mt-1 font-mono-num text-3xl font-extrabold">
-            {stats.pot.toLocaleString()} <span className="text-sm font-bold text-[var(--fg-muted)]">ETB</span>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5">
+            <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.totalRounds}</div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold">{stats.rounds}</div>
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5">
+            <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.cancelledRounds}</div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+              {stats.cancelled}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5">
+            <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.refundedFees}</div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold">
+              {stats.refunded.toLocaleString()} <span className="text-sm font-bold text-[var(--fg-muted)]">ETB</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5">
+            <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.totalPot}</div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold">
+              {stats.pot.toLocaleString()} <span className="text-sm font-bold text-[var(--fg-muted)]">ETB</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5">
+            <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.totalPayouts}</div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold">
+              {stats.payout.toLocaleString()} <span className="text-sm font-bold text-[var(--fg-muted)]">ETB</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5">
+            <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+              {t.netHouseIncome}
+            </div>
+            <div className="mt-1 font-mono-num text-2xl font-extrabold text-emerald-700 dark:text-emerald-400">
+              {stats.income.toLocaleString()} <span className="text-sm font-bold">ETB</span>
+            </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <div className="text-xs font-semibold text-[var(--fg-muted)]">Winner Payouts</div>
-          <div className="mt-1 font-mono-num text-3xl font-extrabold">
-            {stats.payout.toLocaleString()} <span className="text-sm font-bold text-[var(--fg-muted)]">ETB</span>
+
+        {/* Print-only sign-off lines for physical cash close */}
+        <div className="mt-6 hidden grid-cols-2 gap-8 border-t border-[var(--border)] pt-6 print:grid">
+          <div>
+            <div className="border-b border-slate-500 pb-6" />
+            <div className="mt-1.5 text-sm font-semibold">{t.operatorSignature}</div>
           </div>
-        </div>
-        <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
-          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Total Income</div>
-          <div className="mt-1 font-mono-num text-3xl font-extrabold text-emerald-700 dark:text-emerald-400">
-            {stats.income.toLocaleString()} <span className="text-sm font-bold">ETB</span>
+          <div>
+            <div className="border-b border-slate-500 pb-6" />
+            <div className="mt-1.5 text-sm font-semibold">{t.ownerSignature}</div>
           </div>
         </div>
       </div>
 
       {/* Compact Recent Income Chart */}
       {filtered.length > 0 && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 print:hidden">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-bold">Income per Recent Round</h2>
-            <span className="text-xs text-[var(--fg-muted)]">Last {Math.min(14, filtered.length)} rounds</span>
+            <span className="text-sm text-[var(--fg-muted)]">Last {Math.min(14, filtered.length)} rounds</span>
           </div>
           <div className="flex h-28 items-end gap-2">
             {filtered
@@ -205,7 +289,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
                       style={{ height: `${pct}%` }}
                       title={`Round #${r.roundNumber}: ${r.houseIncome} ETB`}
                     />
-                    <span className="font-mono-num text-[10px] text-[var(--fg-muted)]">#{r.roundNumber}</span>
+                    <span className="font-mono-num text-sm text-[var(--fg-muted)]">#{r.roundNumber}</span>
                   </div>
                 );
               })}
@@ -216,24 +300,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
         {filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <p className="text-sm font-semibold text-[var(--fg)]">No completed rounds yet</p>
-            <p className="mt-1 text-xs text-[var(--fg-muted)]">
-              Finish a round by confirming a winner in the Winner Checker to populate your ledger.
-            </p>
+          <div className="py-14 text-center px-4">
+            <p className="text-base font-semibold text-[var(--fg)]">{t.noRoundsYet}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--border)] bg-[var(--surface-raised)] text-xs font-bold text-[var(--fg-muted)]">
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-raised)] text-sm font-bold text-[var(--fg-muted)]">
                 <tr>
-                  <th className="px-5 py-3">Round</th>
-                  <th className="px-5 py-3">Date &amp; Time</th>
-                  <th className="px-5 py-3 text-right">Price</th>
-                  <th className="px-5 py-3 text-right">Players</th>
-                  <th className="px-5 py-3">Winner Card</th>
-                  <th className="px-5 py-3 text-right">Winner Prize</th>
-                  <th className="px-5 py-3 text-right">Income</th>
+                  <th className="px-4 py-3">{t.colRound}</th>
+                  <th className="px-4 py-3">{t.colDateTime}</th>
+                  <th className="px-4 py-3 text-right">{t.colPrice}</th>
+                  <th className="px-4 py-3 text-right">{t.colPlayers}</th>
+                  <th className="px-4 py-3">{t.colWinner}</th>
+                  <th className="px-4 py-3 text-right">{t.colPrize}</th>
+                  <th className="px-4 py-3 text-right">{t.colIncome}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -241,20 +322,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
                   const isCancelled = r.status === 'cancelled';
                   return (
                     <tr key={r.id} className="hover:bg-slate-200/30 dark:hover:bg-slate-800/40">
-                      <td className="font-mono-num px-5 py-3 font-bold">#{r.roundNumber}</td>
-                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                        {r.dateKey} · {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      <td className="font-mono-num px-4 py-3 font-bold">#{r.roundNumber}</td>
+                      <td className="px-4 py-3 text-sm text-[var(--fg-muted)] whitespace-nowrap">
+                        {r.dateKey} ·{' '}
+                        {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td className="font-mono-num px-5 py-3 text-right">{r.stakePerCard.toLocaleString()}</td>
-                      <td className="font-mono-num px-5 py-3 text-right">{r.playerCount}</td>
-                      <td className="px-5 py-3 text-xs">
+                      <td className="font-mono-num px-4 py-3 text-right">{r.stakePerCard.toLocaleString()}</td>
+                      <td className="font-mono-num px-4 py-3 text-right">{r.playerCount}</td>
+                      <td className="px-4 py-3 text-sm">
                         {isCancelled ? (
                           <div>
-                            <span className="inline-flex rounded bg-red-500/15 px-1.5 py-0.5 font-bold text-red-600 dark:text-red-400">
-                              Cancelled
+                            <span className="inline-flex rounded bg-red-500/15 px-2 py-0.5 font-bold text-red-600 dark:text-red-400">
+                              {t.cancelledRounds}
                             </span>{' '}
                             <span className="text-[var(--fg-muted)]">
-                              · {r.cancelReason || 'No reason'} (Refund: {(r.refundedFee ?? 0).toLocaleString()} ETB)
+                              · {r.cancelReason || 'No reason'} ({t.refundedFees}:{' '}
+                              {(r.refundedFee ?? 0).toLocaleString()} ETB)
                             </span>
                           </div>
                         ) : (
@@ -278,17 +361,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
                           <button
                             type="button"
                             onClick={() => setProofRound(r)}
-                            className="mt-1 inline-flex items-center gap-1 font-mono-num text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                            className="mt-1 inline-flex items-center gap-1 font-mono-num text-sm font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer print:hidden"
                           >
-                            <ShieldCheck className="h-3 w-3" />
+                            <ShieldCheck className="h-4 w-4" />
                             Verify shuffle ({r.shuffleCommitHash.slice(0, 8)})
                           </button>
                         )}
                       </td>
-                      <td className="font-mono-num px-5 py-3 text-right font-semibold">
+                      <td className="font-mono-num px-4 py-3 text-right font-semibold">
                         {isCancelled ? '0' : r.winnerPayout.toLocaleString()} ETB
                       </td>
-                      <td className="font-mono-num px-5 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                      <td className="font-mono-num px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                         {isCancelled ? '0' : r.houseIncome.toLocaleString()} ETB
                       </td>
                     </tr>
@@ -297,10 +380,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
               </tbody>
               <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-raised)] font-bold">
                 <tr>
-                  <td colSpan={6} className="px-5 py-3.5 text-right text-sm">
-                    Total Income
+                  <td colSpan={6} className="px-4 py-3.5 text-right text-sm">
+                    {t.netHouseIncome}
                   </td>
-                  <td className="font-mono-num px-5 py-3.5 text-right text-base text-emerald-600 dark:text-emerald-400">
+                  <td className="font-mono-num px-4 py-3.5 text-right text-base text-emerald-600 dark:text-emerald-400">
                     {stats.income.toLocaleString()} ETB
                   </td>
                 </tr>
@@ -312,9 +395,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
 
       {/* Danger action: clear history (owner only) */}
       {rounds.length > 0 && canClearRounds && (
-        <div className="flex justify-end">
+        <div className="flex justify-end print:hidden">
           {confirmClear ? (
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-[var(--fg-muted)]">Delete all saved report history?</span>
               <button
                 type="button"
@@ -322,14 +405,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
                   onClearRounds();
                   setConfirmClear(false);
                 }}
-                className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-red-600 px-4 font-bold text-white cursor-pointer"
               >
                 Confirm Clear
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-semibold cursor-pointer"
+                className="min-h-[44px] rounded-xl border border-[var(--border)] px-4 font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -338,9 +421,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ rounds, canClearRounds
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
               Clear Report History
             </button>
           )}

@@ -9,6 +9,7 @@ import {
   getLetterForNumber,
 } from '../data/constants';
 import { AppSettings, GamePhase, ThemePreset, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import { getTranslations } from '../utils/i18n';
 import { AudioWaveformWidget } from './AudioWaveformWidget';
 import { ConfettiBurst } from './ConfettiBurst';
 import { LotteryDrum3D } from './LotteryDrum3D';
@@ -28,6 +29,7 @@ interface TvHallDisplayProps {
   roundNumber: number;
   liveWinners: WinnerCheckResult[];
   lastThreeRoundBallSet: Set<number>;
+  onCopyTvLink?: () => void;
   onExit: () => void;
 }
 
@@ -50,9 +52,11 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
   roundNumber,
   liveWinners,
   lastThreeRoundBallSet,
+  onCopyTvLink,
   onExit,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const t = getTranslations(settings.language);
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -164,23 +168,32 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
             ambienceActive={settings.ambienceEnabled && settings.ambienceStyle !== 'off'}
           />
 
+          {onCopyTvLink && (
+            <button
+              type="button"
+              onClick={onCopyTvLink}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-sm font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+            >
+              <span>{t.openTvScreen}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-xs font-bold text-white/90 hover:bg-white/18 cursor-pointer"
-            title={isFullscreen ? 'Exit browser fullscreen' : 'Enter browser fullscreen'}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2 text-sm font-bold text-white/90 hover:bg-white/18 cursor-pointer"
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            <span className="hidden md:inline">{isFullscreen ? 'Window' : 'Fullscreen'}</span>
+            <span>{isFullscreen ? t.tvExitWindow : t.tvFullscreen}</span>
           </button>
 
           <button
             type="button"
             onClick={handleExit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-red-600/80 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-sm font-bold text-white hover:bg-red-600/80 cursor-pointer"
           >
             <X className="h-4 w-4" />
-            Exit TV
+            <span>{t.tvExit}</span>
           </button>
         </div>
       </div>
@@ -211,14 +224,14 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
             </div>
           ) : (
             <>
-              <div className="text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300">
+              <div className="text-sm font-extrabold tracking-[0.18em] text-amber-300">
                 {phase === 'RUNNING'
-                  ? 'NOW CALLING'
+                  ? t.tvNowCalling
                   : phase === 'PAUSED'
-                    ? 'PAUSED'
+                    ? t.tvPaused
                     : phase === 'WINNER_SHOWN'
-                      ? 'WINNER VERIFIED'
-                      : 'GET READY'}
+                      ? t.winnerVerified
+                      : t.tvWaiting}
               </div>
 
               {/* Giant Golden Ring Hero Ball */}
@@ -273,8 +286,8 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
 
               {/* Last 5 Balls */}
               <div className="w-full rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3">
-                <div className="mb-2 text-center text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                  Previous Balls
+                <div className="mb-2 text-center text-sm font-bold text-slate-300">
+                  {t.tvPreviousBalls}
                 </div>
                 <div className="flex items-center justify-center gap-2.5">
                   {Array.from({ length: 5 }, (_, idx) => {
@@ -309,47 +322,83 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
           )}
         </div>
 
-        {/* Right Huge 5x15 Master Board */}
-        <div className="flex flex-1 flex-col justify-between gap-2 rounded-3xl border border-white/12 bg-slate-950/72 p-4 sm:p-5 backdrop-blur-md lg:min-h-0">
-          {BINGO_LETTERS.map((letter) => {
-            const [start, end] = LETTER_RANGES[letter];
-            const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
-            return (
-              <div
-                key={letter}
-                className="grid flex-1 grid-cols-[58px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
-              >
-                <div className="flex h-full min-h-[48px] items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-2xl xl:text-4xl font-black text-slate-950 shadow-lg">
-                  {letter}
+        {/* Right Huge 75-Number Master Board (zero horizontal scroll on narrow & wide screens) */}
+        <div className="flex flex-1 flex-col justify-between gap-2 overflow-y-auto rounded-3xl border border-white/12 bg-slate-950/72 p-3 sm:p-5 backdrop-blur-md lg:min-h-0">
+          {/* Portrait / Narrow 5-column vertical grid */}
+          <div className="grid grid-cols-5 gap-1.5 lg:hidden">
+            {BINGO_LETTERS.map((letter) => {
+              const [start, end] = LETTER_RANGES[letter];
+              const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+              return (
+                <div key={`tv-m-${letter}`} className="flex flex-col gap-1">
+                  <div className="flex min-h-[40px] items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-lg font-black text-slate-950">
+                    {letter}
+                  </div>
+                  {nums.map((num) => {
+                    const isCalled = calledSet.has(num);
+                    const isLatest = currentBall === num;
+                    return (
+                      <div
+                        key={`tv-m-${num}`}
+                        className={`font-mono-num flex min-h-[36px] items-center justify-center rounded-lg text-sm font-black ${
+                          isLatest
+                            ? 'bingo-ball-latest text-slate-950'
+                            : isCalled
+                              ? 'bingo-ball-called text-white'
+                              : 'bingo-ball-idle-dark text-slate-200/85'
+                        }`}
+                      >
+                        {num}
+                      </div>
+                    );
+                  })}
                 </div>
-                {nums.map((num) => {
-                  const isCalled = calledSet.has(num);
-                  const isLatest = currentBall === num;
-                  const isHot = !isLatest && lastThreeRoundBallSet.has(num);
-                  return (
-                    <div
-                      key={num}
-                      className={`font-mono-num relative flex h-full min-h-[48px] items-center justify-center rounded-full text-[clamp(1.1rem,2vw,2.1rem)] font-black leading-none transition-all duration-200 ${
-                        isLatest
-                          ? 'bingo-ball-latest scale-105 text-slate-950 shadow-[0_0_25px_rgba(251,191,36,0.85)]'
-                          : isCalled
-                            ? 'bingo-ball-called text-white'
-                            : 'bingo-ball-idle-dark text-slate-200/80'
-                      }`}
-                    >
-                      {isHot && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
-                        />
-                      )}
-                      {num}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {/* Wide TV / Laptop 5 × 15 horizontal board */}
+          <div className="hidden lg:flex flex-1 flex-col justify-between gap-2 lg:min-h-0">
+            {BINGO_LETTERS.map((letter) => {
+              const [start, end] = LETTER_RANGES[letter];
+              const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+              return (
+                <div
+                  key={letter}
+                  className="grid flex-1 grid-cols-[58px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+                >
+                  <div className="flex h-full min-h-[48px] items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-2xl xl:text-4xl font-black text-slate-950 shadow-lg">
+                    {letter}
+                  </div>
+                  {nums.map((num) => {
+                    const isCalled = calledSet.has(num);
+                    const isLatest = currentBall === num;
+                    const isHot = !isLatest && lastThreeRoundBallSet.has(num);
+                    return (
+                      <div
+                        key={num}
+                        className={`font-mono-num relative flex h-full min-h-[48px] items-center justify-center rounded-full text-[clamp(1.1rem,2vw,2.1rem)] font-black leading-none transition-all duration-200 ${
+                          isLatest
+                            ? 'bingo-ball-latest scale-105 text-slate-950 shadow-[0_0_25px_rgba(251,191,36,0.85)]'
+                            : isCalled
+                              ? 'bingo-ball-called text-white'
+                              : 'bingo-ball-idle-dark text-slate-200/80'
+                        }`}
+                      >
+                        {isHot && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+                          />
+                        )}
+                        {num}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
