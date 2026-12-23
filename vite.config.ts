@@ -68,6 +68,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp3,json}'],
           globIgnores: ['src/assets/images/**', 'assets/aistudio/**'],
           additionalManifestEntries: themePrecacheEntries,

@@ -12,7 +12,24 @@ import './index.css';
 // Register offline-first service worker in production; clear any leftover dev SW in development
 // so stale cached Vite dep hashes never cause duplicate React hook instances.
 if (import.meta.env.PROD) {
-  registerSW({ immediate: true });
+  let reloadedForNewSw = false;
+  if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloadedForNewSw) {
+        reloadedForNewSw = true;
+        window.location.reload();
+      }
+    });
+  }
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (registration) {
+        registration.update().catch(() => {});
+      }
+    },
+  });
 } else if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     for (const reg of regs) {
