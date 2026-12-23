@@ -59,7 +59,7 @@ import {
   syncRedeemedPackageToCloud,
   syncRoundReportToCloud,
 } from './utils/cloudSync';
-import { THEME_PRESETS } from './data/constants';
+import { THEME_PRESETS, TRIAL_STARTING_BALANCE_ETB } from './data/constants';
 import {
   ActivationPackage,
   ActiveGameSnapshot,
@@ -319,13 +319,46 @@ export default function App() {
         setActiveUsername(sess);
       }
 
-      const loadedLedger = loadLedger();
-      const loadedAnchor = loadLedgerAnchor();
-      setLedger(loadedLedger);
-      setLedgerAnchor(loadedAnchor);
-      void verifyLedgerIntegrity(loadedLedger, loadedUsers, loadedAnchor).then((rep) => {
-        setLedgerIntegrity(rep);
-      });
+      let nextUsers = loadedUsers;
+      let nextLedger = loadLedger();
+      let nextAnchor = loadLedgerAnchor();
+      let rep = await verifyLedgerIntegrity(nextLedger, nextUsers, nextAnchor);
+
+      // One-time signed trial top-up for existing owner accounts created before the 10,000 ETB trial change.
+      if (TRIAL_STARTING_BALANCE_ETB > 0 && rep.ok) {
+        for (const u of nextUsers) {
+          if (u.role !== 'owner') continue;
+          const grantRef = `TRIAL-GRANT-10K-V1-${u.username.toLowerCase()}`;
+          if (nextLedger.some((e) => e.reference === grantRef)) continue;
+          const topUp = TRIAL_STARTING_BALANCE_ETB - u.balance;
+          if (topUp <= 0) continue;
+          const newBal = u.balance + topUp;
+          nextUsers = nextUsers.map((x) =>
+            x.username.toLowerCase() === u.username.toLowerCase() ? { ...x, balance: newBal } : x,
+          );
+          const appended = await appendSignedLedgerEntry({
+            currentLedger: nextLedger,
+            users: nextUsers,
+            username: u.username,
+            type: 'activation',
+            amount: topUp,
+            balanceAfter: newBal,
+            reference: grantRef,
+            note: `One-time testing trial credit (+${topUp.toLocaleString()} ETB to reach ${TRIAL_STARTING_BALANCE_ETB.toLocaleString()} ETB)`,
+          });
+          nextLedger = appended.nextLedger;
+          nextAnchor = appended.nextAnchor;
+          saveUsers(nextUsers);
+          saveLedger(nextLedger);
+          saveLedgerAnchor(nextAnchor);
+        }
+        rep = await verifyLedgerIntegrity(nextLedger, nextUsers, nextAnchor);
+        setUsers(nextUsers);
+      }
+
+      setLedger(nextLedger);
+      setLedgerAnchor(nextAnchor);
+      setLedgerIntegrity(rep);
 
       const savedRounds = loadRounds();
       setRounds(savedRounds);
@@ -999,7 +1032,7 @@ export default function App() {
       'activation',
       newUser.balance,
       newUser.balance,
-      pkgId || (newUser.balance > 0 ? `LOCAL-TRIAL-${newUser.username}` : `LOCAL-INIT-${newUser.username}`),
+      pkgId || (newUser.balance > 0 ? `TRIAL-GRANT-10K-V1-${newUser.username.toLowerCase()}` : `LOCAL-INIT-${newUser.username}`),
       `Account created (${newUser.role}) with ${newUser.balance} ETB${!pkgId && newUser.balance > 0 ? ' trial credit' : ''} & ${newUser.unlockedCartelas.length} cartelas`,
       nextUsers,
     );
