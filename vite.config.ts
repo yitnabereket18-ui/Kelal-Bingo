@@ -69,7 +69,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp3,json}'],
-          globIgnores: ['src/assets/images/**'],
+          globIgnores: ['src/assets/images/**', 'assets/aistudio/**'],
           additionalManifestEntries: themePrecacheEntries,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: '/Kelal-Bingo/index.html',
@@ -91,7 +91,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -135,7 +135,16 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'qrcode',
+        'workbox-window',
+      ],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],

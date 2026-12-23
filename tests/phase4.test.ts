@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { getTranslations } from '../src/utils/i18n';
+import { TRIAL_STARTING_BALANCE_ETB } from '../src/data/constants';
 
 describe('Phase 4 — User-friendly UI, bilingual copy & daily close', () => {
   it('provides complete, non-empty English and Amharic translations for every key', () => {
@@ -76,5 +77,23 @@ describe('Phase 4 — User-friendly UI, bilingual copy & daily close', () => {
     assert.ok(appSrc.includes('isTvAudienceRoute'), 'App.tsx must route #tv to StandaloneTvAudienceView');
     assert.ok(appSrc.includes('handleCopyTvLink'), 'App.tsx must provide a copyable #tv audience link');
     assert.ok(!appSrc.includes('window.open('), 'App.tsx must never call window.open');
+  });
+
+  it('grants 10,000 ETB starter trial credit once on first-run owner setup only', () => {
+    assert.equal(TRIAL_STARTING_BALANCE_ETB, 10000);
+    const loginSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/LoginScreen.tsx'),
+      'utf8',
+    );
+    const occurrences = loginSrc.match(/TRIAL_STARTING_BALANCE_ETB/g) ?? [];
+    assert.ok(occurrences.length >= 3, 'LoginScreen should import, assign, and display the trial credit');
+    const localPlayerBlock = loginSrc.slice(
+      loginSrc.indexOf('handleLocalActivate'),
+      loginSrc.indexOf('handleActivationFile'),
+    );
+    assert.ok(
+      localPlayerBlock.includes('balance: 0') && !localPlayerBlock.includes('TRIAL_STARTING_BALANCE_ETB'),
+      'Regular player signups must stay at 0 ETB to prevent farming free credits',
+    );
   });
 });

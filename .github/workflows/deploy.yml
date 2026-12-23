@@ -27,6 +27,8 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Build with Vite
+        env:
+          VITE_DEVELOPER_PUBLIC_KEY_JWK: ${{ secrets.VITE_DEVELOPER_PUBLIC_KEY_JWK }}
         run: bun run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

@@ -999,8 +999,8 @@ export default function App() {
       'activation',
       newUser.balance,
       newUser.balance,
-      pkgId || `LOCAL-INIT-${newUser.username}`,
-      `Account created (${newUser.role}) with ${newUser.balance} ETB & ${newUser.unlockedCartelas.length} cartelas`,
+      pkgId || (newUser.balance > 0 ? `LOCAL-TRIAL-${newUser.username}` : `LOCAL-INIT-${newUser.username}`),
+      `Account created (${newUser.role}) with ${newUser.balance} ETB${!pkgId && newUser.balance > 0 ? ' trial credit' : ''} & ${newUser.unlockedCartelas.length} cartelas`,
       nextUsers,
     );
 
@@ -1022,7 +1022,12 @@ export default function App() {
     setActiveUsername(newUser.username);
     saveSessionUsername(newUser.username);
     setView('play');
-    notify(`Account "${newUser.username}" activated!`, 'success');
+    notify(
+      newUser.balance > 0
+        ? `Account "${newUser.username}" activated with ${newUser.balance.toLocaleString()} ብር!`
+        : `Account "${newUser.username}" activated!`,
+      'success',
+    );
   };
 
   const handleLogout = () => {

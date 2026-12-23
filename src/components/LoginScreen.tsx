@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, Phone, ShieldCheck, Upload, User, UserPlus } from 'lucide-react';
-import { appAssetUrl } from '../data/constants';
+import { TRIAL_STARTING_BALANCE_ETB, appAssetUrl } from '../data/constants';
 import { ActivationPackage, UserAccount } from '../types/bingo';
 import { BLOCKED_CARTELA_IDS, OFFICIAL_DECK_COUNT, isCardBlocked } from '../utils/cartelaDeck';
 import { verifyActivationPackage } from '../utils/packageCrypto';
@@ -77,7 +77,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         passwordHash: await hashPassword(password),
         displayName: displayName.trim() || `${hallName} Owner`,
         role: 'owner',
-        balance: 0,
+        balance: TRIAL_STARTING_BALANCE_ETB,
         unlockedCartelas: validCardIds,
         createdAt: new Date().toISOString(),
         active: true,
@@ -280,7 +280,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </h2>
                   <p className="mt-1 text-xs text-slate-300">
                     {mode === 'setup'
-                      ? `No default accounts exist. Set your owner password (min ${MIN_PASSWORD_LENGTH} characters) to initialize this hall.`
+                      ? `No default accounts exist. Set your owner password (min ${MIN_PASSWORD_LENGTH} characters) to initialize this hall. Includes ${TRIAL_STARTING_BALANCE_ETB.toLocaleString()} ETB trial credit.`
                       : mode === 'login'
                         ? 'Sign in with your account to call rounds offline.'
                         : 'Create a local player account or import a signed .hba package.'}
