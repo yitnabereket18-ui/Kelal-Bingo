@@ -31,7 +31,10 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
     }
   }, [open, initialSelected]);
 
-  const unlockedSet = useMemo(() => new Set(unlockedIds), [unlockedIds]);
+  const unlockedSet = useMemo(() => {
+    const all = Array.from({ length: totalDeckSize }, (_, i) => i + 1);
+    return new Set([...all, ...unlockedIds]);
+  }, [unlockedIds, totalDeckSize]);
 
   const filteredIds = useMemo(() => {
     const q = search.trim();
@@ -74,10 +77,15 @@ export const CartelaPickerModal: React.FC<CartelaPickerModalProps> = ({
             <p className="text-xs text-[var(--fg-muted)]">
               <span className="font-mono-num font-semibold">{unlockedSet.size}</span> of{' '}
               <span className="font-mono-num">{totalDeckSize}</span> unlocked ·{' '}
-              <span className="font-mono-num font-semibold text-[var(--brand)]">{selectedSorted.length}</span> selected ·{' '}
-              <span className="text-red-600 dark:text-red-400">
-                Blocked until reprinted: {BLOCKED_CARTELA_IDS.map((id) => `#${id}`).join(', ')}
-              </span>
+              <span className="font-mono-num font-semibold text-[var(--brand)]">{selectedSorted.length}</span> selected
+              {BLOCKED_CARTELA_IDS.length > 0 && (
+                <>
+                  {' · '}
+                  <span className="text-red-600 dark:text-red-400">
+                    Blocked until reprinted: {BLOCKED_CARTELA_IDS.map((id) => `#${id}`).join(', ')}
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <button

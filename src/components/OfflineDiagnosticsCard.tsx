@@ -11,7 +11,13 @@ import {
   WifiOff,
   XCircle,
 } from 'lucide-react';
-import { ARADA_CLIP_MANIFEST_URL, THEME_PRESETS, appAssetUrl } from '../data/constants';
+import {
+  DRUM_SHUFFLE_SFX_URL,
+  RECORDED_VOICE_PACK_IDS,
+  THEME_PRESETS,
+  appAssetUrl,
+  getVoiceManifestUrl,
+} from '../data/constants';
 import { countCachedTtsClips, listCustomClipKeys } from '../utils/audioEngine';
 import { idbHealthCheck } from '../utils/indexedDb';
 import {
@@ -185,21 +191,25 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
         }
       }
 
-      // 3. Check ALL 76 Arada MP3 clips are actually stored in Cache API
-      let expectedClipPaths: string[] = [];
-      try {
-        const res = await fetch(ARADA_CLIP_MANIFEST_URL, { cache: 'default' });
-        if (res.ok) {
-          const data = (await res.json()) as { clips?: Array<{ url: string }> };
-          if (Array.isArray(data?.clips)) {
-            expectedClipPaths = data.clips.map((c) => appAssetUrl(c.url));
+      // 3. Check ALL 4 recorded voice packs + real drum shuffle SFX are stored in Cache API
+      const expectedClipPaths: string[] = [DRUM_SHUFFLE_SFX_URL];
+      for (const packId of RECORDED_VOICE_PACK_IDS) {
+        try {
+          const res = await fetch(getVoiceManifestUrl(packId), { cache: 'default' });
+          if (res.ok) {
+            const data = (await res.json()) as { clips?: Array<{ url: string }> };
+            if (Array.isArray(data?.clips)) {
+              for (const c of data.clips) {
+                expectedClipPaths.push(appAssetUrl(c.url));
+              }
+            }
           }
+        } catch {
+          // offline or manifest unavailable
         }
-      } catch {
-        expectedClipPaths = [];
       }
 
-      const aradaTotal = expectedClipPaths.length || 76;
+      const aradaTotal = expectedClipPaths.length || 310;
       let aradaCached = 0;
       for (const clipPath of expectedClipPaths) {
         if (cachedPaths.has(clipPath)) aradaCached += 1;
@@ -256,7 +266,7 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
 
       const offlineReady =
         swActive &&
-        aradaTotal >= 76 &&
+        aradaTotal >= 200 &&
         aradaCached === aradaTotal &&
         themeImagesCached === themeImagesTotal &&
         fontsCached >= 6 &&
@@ -337,7 +347,7 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
             Offline Ready Check &amp; Integrity
           </h2>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-            Passes only when all 76 voice clips, all 6 theme images, all self-hosted fonts, the service worker, and IndexedDB are verified stored locally.
+            Passes only when all 4 recorded voice packs, drum shuffle SFX, theme images, self-hosted fonts, service worker, and IndexedDB are verified stored locally.
           </p>
         </div>
 
@@ -399,7 +409,7 @@ export const OfflineDiagnosticsCard: React.FC<OfflineDiagnosticsCardProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold">Voice Clips</span>
             {report
-              ? renderBadge(report.aradaCached === report.aradaTotal && report.aradaTotal >= 76 ? 'pass' : 'fail')
+              ? renderBadge(report.aradaCached === report.aradaTotal && report.aradaTotal >= 200 ? 'pass' : 'fail')
               : null}
           </div>
           <div className="font-mono-num text-xl font-extrabold">

@@ -143,7 +143,7 @@ export const SpectatorPhoneView: React.FC<SpectatorPhoneViewProps> = ({
 
   const isWinningCard = Boolean(cardResult?.isWinner);
   const hallTitle =
-    liveData?.hallName || (route.kind === 'card' && route.hallName) || 'Happy Bingo';
+    liveData?.hallName || (route.kind === 'card' && route.hallName) || 'Kelal Bingo';
   const totalPot = (liveData?.selectedCount ?? 0) * (liveData?.stakePerCard ?? 0);
   const houseDeduction = Math.round((totalPot * (liveData?.deductionPercent ?? 20)) / 100);
   const winnerPayout = Math.max(0, totalPot - houseDeduction);

@@ -1,0 +1,471 @@
+{
+  "id": "nigus",
+  "name": "Nigus (Formal Amharic)",
+  "totalClips": 77,
+  "ballCount": 75,
+  "totalBytes": 415407,
+  "clips": [
+    {
+      "key": "START",
+      "url": "assets/audio/nigus/START.mp3",
+      "duration": 1.412,
+      "bytes": 6219
+    },
+    {
+      "key": "B1",
+      "url": "assets/audio/nigus/B1.mp3",
+      "duration": 1.267,
+      "bytes": 5643
+    },
+    {
+      "key": "B10",
+      "url": "assets/audio/nigus/B10.mp3",
+      "duration": 1.164,
+      "bytes": 5259
+    },
+    {
+      "key": "B11",
+      "url": "assets/audio/nigus/B11.mp3",
+      "duration": 1.288,
+      "bytes": 5739
+    },
+    {
+      "key": "B12",
+      "url": "assets/audio/nigus/B12.mp3",
+      "duration": 1.165,
+      "bytes": 5259
+    },
+    {
+      "key": "B13",
+      "url": "assets/audio/nigus/B13.mp3",
+      "duration": 1.349,
+      "bytes": 6027
+    },
+    {
+      "key": "B14",
+      "url": "assets/audio/nigus/B14.mp3",
+      "duration": 1.323,
+      "bytes": 5931
+    },
+    {
+      "key": "B15",
+      "url": "assets/audio/nigus/B15.mp3",
+      "duration": 0.901,
+      "bytes": 4203
+    },
+    {
+      "key": "B2",
+      "url": "assets/audio/nigus/B2.mp3",
+      "duration": 0.89,
+      "bytes": 4203
+    },
+    {
+      "key": "B3",
+      "url": "assets/audio/nigus/B3.mp3",
+      "duration": 0.902,
+      "bytes": 4203
+    },
+    {
+      "key": "B4",
+      "url": "assets/audio/nigus/B4.mp3",
+      "duration": 1.074,
+      "bytes": 4875
+    },
+    {
+      "key": "B5",
+      "url": "assets/audio/nigus/B5.mp3",
+      "duration": 0.902,
+      "bytes": 4203
+    },
+    {
+      "key": "B6",
+      "url": "assets/audio/nigus/B6.mp3",
+      "duration": 1.16,
+      "bytes": 5259
+    },
+    {
+      "key": "B7",
+      "url": "assets/audio/nigus/B7.mp3",
+      "duration": 1.238,
+      "bytes": 5547
+    },
+    {
+      "key": "B8",
+      "url": "assets/audio/nigus/B8.mp3",
+      "duration": 0.899,
+      "bytes": 4203
+    },
+    {
+      "key": "B9",
+      "url": "assets/audio/nigus/B9.mp3",
+      "duration": 1.167,
+      "bytes": 5259
+    },
+    {
+      "key": "G46",
+      "url": "assets/audio/nigus/G46.mp3",
+      "duration": 1.341,
+      "bytes": 5931
+    },
+    {
+      "key": "G47",
+      "url": "assets/audio/nigus/G47.mp3",
+      "duration": 1.16,
+      "bytes": 5259
+    },
+    {
+      "key": "G48",
+      "url": "assets/audio/nigus/G48.mp3",
+      "duration": 1.366,
+      "bytes": 6027
+    },
+    {
+      "key": "G49",
+      "url": "assets/audio/nigus/G49.mp3",
+      "duration": 1.458,
+      "bytes": 6411
+    },
+    {
+      "key": "G50",
+      "url": "assets/audio/nigus/G50.mp3",
+      "duration": 1.232,
+      "bytes": 5547
+    },
+    {
+      "key": "G51",
+      "url": "assets/audio/nigus/G51.mp3",
+      "duration": 0.89,
+      "bytes": 4203
+    },
+    {
+      "key": "G52",
+      "url": "assets/audio/nigus/G52.mp3",
+      "duration": 0.889,
+      "bytes": 4203
+    },
+    {
+      "key": "G53",
+      "url": "assets/audio/nigus/G53.mp3",
+      "duration": 0.898,
+      "bytes": 4203
+    },
+    {
+      "key": "G54",
+      "url": "assets/audio/nigus/G54.mp3",
+      "duration": 1.375,
+      "bytes": 6123
+    },
+    {
+      "key": "G55",
+      "url": "assets/audio/nigus/G55.mp3",
+      "duration": 1.392,
+      "bytes": 6123
+    },
+    {
+      "key": "G56",
+      "url": "assets/audio/nigus/G56.mp3",
+      "duration": 1.474,
+      "bytes": 6507
+    },
+    {
+      "key": "G57",
+      "url": "assets/audio/nigus/G57.mp3",
+      "duration": 1.458,
+      "bytes": 6411
+    },
+    {
+      "key": "G58",
+      "url": "assets/audio/nigus/G58.mp3",
+      "duration": 1.951,
+      "bytes": 8427
+    },
+    {
+      "key": "G59",
+      "url": "assets/audio/nigus/G59.mp3",
+      "duration": 0.899,
+      "bytes": 4203
+    },
+    {
+      "key": "G60",
+      "url": "assets/audio/nigus/G60.mp3",
+      "duration": 1.148,
+      "bytes": 5163
+    },
+    {
+      "key": "I16",
+      "url": "assets/audio/nigus/I16.mp3",
+      "duration": 0.899,
+      "bytes": 4203
+    },
+    {
+      "key": "I17",
+      "url": "assets/audio/nigus/I17.mp3",
+      "duration": 1.161,
+      "bytes": 5259
+    },
+    {
+      "key": "I18",
+      "url": "assets/audio/nigus/I18.mp3",
+      "duration": 1.151,
+      "bytes": 5163
+    },
+    {
+      "key": "I19",
+      "url": "assets/audio/nigus/I19.mp3",
+      "duration": 0.905,
+      "bytes": 4203
+    },
+    {
+      "key": "I20",
+      "url": "assets/audio/nigus/I20.mp3",
+      "duration": 0.989,
+      "bytes": 4587
+    },
+    {
+      "key": "I21",
+      "url": "assets/audio/nigus/I21.mp3",
+      "duration": 1.162,
+      "bytes": 5259
+    },
+    {
+      "key": "I22",
+      "url": "assets/audio/nigus/I22.mp3",
+      "duration": 1.178,
+      "bytes": 5355
+    },
+    {
+      "key": "I23",
+      "url": "assets/audio/nigus/I23.mp3",
+      "duration": 0.907,
+      "bytes": 4203
+    },
+    {
+      "key": "I24",
+      "url": "assets/audio/nigus/I24.mp3",
+      "duration": 1.191,
+      "bytes": 5355
+    },
+    {
+      "key": "I25",
+      "url": "assets/audio/nigus/I25.mp3",
+      "duration": 1.227,
+      "bytes": 5547
+    },
+    {
+      "key": "I26",
+      "url": "assets/audio/nigus/I26.mp3",
+      "duration": 0.896,
+      "bytes": 4203
+    },
+    {
+      "key": "I27",
+      "url": "assets/audio/nigus/I27.mp3",
+      "duration": 0.896,
+      "bytes": 4203
+    },
+    {
+      "key": "I28",
+      "url": "assets/audio/nigus/I28.mp3",
+      "duration": 1.413,
+      "bytes": 6219
+    },
+    {
+      "key": "I29",
+      "url": "assets/audio/nigus/I29.mp3",
+      "duration": 0.904,
+      "bytes": 4203
+    },
+    {
+      "key": "I30",
+      "url": "assets/audio/nigus/I30.mp3",
+      "duration": 1.257,
+      "bytes": 5643
+    },
+    {
+      "key": "N31",
+      "url": "assets/audio/nigus/N31.mp3",
+      "duration": 1.303,
+      "bytes": 5835
+    },
+    {
+      "key": "N32",
+      "url": "assets/audio/nigus/N32.mp3",
+      "duration": 1.16,
+      "bytes": 5259
+    },
+    {
+      "key": "N33",
+      "url": "assets/audio/nigus/N33.mp3",
+      "duration": 1.156,
+      "bytes": 5259
+    },
+    {
+      "key": "N34",
+      "url": "assets/audio/nigus/N34.mp3",
+      "duration": 1.286,
+      "bytes": 5739
+    },
+    {
+      "key": "N35",
+      "url": "assets/audio/nigus/N35.mp3",
+      "duration": 1.375,
+      "bytes": 6123
+    },
+    {
+      "key": "N36",
+      "url": "assets/audio/nigus/N36.mp3",
+      "duration": 1.459,
+      "bytes": 6411
+    },
+    {
+      "key": "N37",
+      "url": "assets/audio/nigus/N37.mp3",
+      "duration": 1.162,
+      "bytes": 5259
+    },
+    {
+      "key": "N38",
+      "url": "assets/audio/nigus/N38.mp3",
+      "duration": 1.164,
+      "bytes": 5259
+    },
+    {
+      "key": "N39",
+      "url": "assets/audio/nigus/N39.mp3",
+      "duration": 1.413,
+      "bytes": 6219
+    },
+    {
+      "key": "N40",
+      "url": "assets/audio/nigus/N40.mp3",
+      "duration": 1.161,
+      "bytes": 5259
+    },
+    {
+      "key": "N41",
+      "url": "assets/audio/nigus/N41.mp3",
+      "duration": 1.163,
+      "bytes": 5259
+    },
+    {
+      "key": "N42",
+      "url": "assets/audio/nigus/N42.mp3",
+      "duration": 1.335,
+      "bytes": 5931
+    },
+    {
+      "key": "N43",
+      "url": "assets/audio/nigus/N43.mp3",
+      "duration": 1.35,
+      "bytes": 6027
+    },
+    {
+      "key": "N44",
+      "url": "assets/audio/nigus/N44.mp3",
+      "duration": 1.352,
+      "bytes": 6027
+    },
+    {
+      "key": "N45",
+      "url": "assets/audio/nigus/N45.mp3",
+      "duration": 0.889,
+      "bytes": 4203
+    },
+    {
+      "key": "O61",
+      "url": "assets/audio/nigus/O61.mp3",
+      "duration": 1.254,
+      "bytes": 5643
+    },
+    {
+      "key": "O62",
+      "url": "assets/audio/nigus/O62.mp3",
+      "duration": 1.183,
+      "bytes": 5355
+    },
+    {
+      "key": "O63",
+      "url": "assets/audio/nigus/O63.mp3",
+      "duration": 0.896,
+      "bytes": 4203
+    },
+    {
+      "key": "O64",
+      "url": "assets/audio/nigus/O64.mp3",
+      "duration": 1.21,
+      "bytes": 5451
+    },
+    {
+      "key": "O65",
+      "url": "assets/audio/nigus/O65.mp3",
+      "duration": 1.193,
+      "bytes": 5355
+    },
+    {
+      "key": "O66",
+      "url": "assets/audio/nigus/O66.mp3",
+      "duration": 0.895,
+      "bytes": 4203
+    },
+    {
+      "key": "O67",
+      "url": "assets/audio/nigus/O67.mp3",
+      "duration": 1.148,
+      "bytes": 5163
+    },
+    {
+      "key": "O68",
+      "url": "assets/audio/nigus/O68.mp3",
+      "duration": 1.38,
+      "bytes": 6123
+    },
+    {
+      "key": "O69",
+      "url": "assets/audio/nigus/O69.mp3",
+      "duration": 0.909,
+      "bytes": 4203
+    },
+    {
+      "key": "O70",
+      "url": "assets/audio/nigus/O70.mp3",
+      "duration": 1.15,
+      "bytes": 5163
+    },
+    {
+      "key": "O71",
+      "url": "assets/audio/nigus/O71.mp3",
+      "duration": 1.23,
+      "bytes": 5547
+    },
+    {
+      "key": "O72",
+      "url": "assets/audio/nigus/O72.mp3",
+      "duration": 1.316,
+      "bytes": 5835
+    },
+    {
+      "key": "O73",
+      "url": "assets/audio/nigus/O73.mp3",
+      "duration": 1.162,
+      "bytes": 5259
+    },
+    {
+      "key": "O74",
+      "url": "assets/audio/nigus/O74.mp3",
+      "duration": 1.196,
+      "bytes": 5355
+    },
+    {
+      "key": "O75",
+      "url": "assets/audio/nigus/O75.mp3",
+      "duration": 1.227,
+      "bytes": 5547
+    },
+    {
+      "key": "UNREG",
+      "url": "assets/audio/nigus/UNREG.mp3",
+      "duration": 2.981,
+      "bytes": 12555
+    }
+  ]
+}

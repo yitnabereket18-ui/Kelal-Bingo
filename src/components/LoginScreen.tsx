@@ -24,7 +24,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   users,
   hallId,
   contactPhone,
-  hallName = 'Happy Bingo',
+  hallName = 'Kelal Bingo',
   logoDataUrl,
   onLogin,
   onCreateAccount,
@@ -142,7 +142,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         displayName: displayName.trim() || uname,
         role: 'player',
         balance: 0,
-        unlockedCartelas: Array.from({ length: 10 }, (_, i) => i + 1).filter((id) => !isCardBlocked(id)),
+        unlockedCartelas: Array.from({ length: OFFICIAL_DECK_COUNT }, (_, i) => i + 1).filter(
+          (id) => !isCardBlocked(id),
+        ),
         createdAt: new Date().toISOString(),
         active: true,
       };
@@ -250,7 +252,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="flex flex-wrap items-center gap-8 pt-2 text-sm text-slate-200/85">
               <div>
                 <div className="font-mono-num text-2xl font-bold text-white">{usableCardCount}</div>
-                <div className="text-xs text-slate-300">Active PDF cards ({BLOCKED_CARTELA_IDS.length} blocked)</div>
+                <div className="text-xs text-slate-300">
+                  Active PDF cards{BLOCKED_CARTELA_IDS.length > 0 ? ` (${BLOCKED_CARTELA_IDS.length} blocked)` : ''}
+                </div>
               </div>
               <div className="h-9 w-px bg-white/15" />
               <div>
@@ -443,7 +447,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
         {/* Bottom quiet line */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>Happy Bingo — Standalone 75-Ball Hall System</span>
+          <span>Kelal Bingo — Standalone 75-Ball Hall System</span>
           <div className="flex items-center gap-4">
             <span className="sm:hidden font-mono-num">Support: {contactPhone}</span>
             <button

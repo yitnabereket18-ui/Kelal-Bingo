@@ -36,8 +36,8 @@ export default defineConfig(() => {
         includeManifestIcons: false,
         manifest: {
           id: '/Kelal-Bingo/',
-          name: 'Happy Bingo — Offline Hall Manager',
-          short_name: 'HappyBingo',
+          name: 'Kelal Bingo — Offline Hall Manager',
+          short_name: 'KelalBingo',
           description:
             'Offline-ready 75-ball Bingo caller with signed cartela unlock and coin recharge packages, Amharic voice packs, and printable cards.',
           theme_color: '#0f172a',
@@ -78,12 +78,12 @@ export default defineConfig(() => {
           navigateFallback: '/Kelal-Bingo/index.html',
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/audio\/arada\/.*/i,
+              urlPattern: /\/assets\/audio\/(nigus|bereket|arada_formal|aradaa|sfx)\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'arada-voice-clips-cache',
+                cacheName: 'kelal-bingo-voice-packs-cache',
                 expiration: {
-                  maxEntries: 90,
+                  maxEntries: 360,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {

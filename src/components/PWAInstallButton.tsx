@@ -48,7 +48,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'settings' }> = 
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--fg)] shadow-2xl">
               <div className="flex items-start justify-between gap-4">
-                <h3 className="text-lg font-bold">Install Happy Bingo on Your Device</h3>
+                <h3 className="text-lg font-bold">Install Kelal Bingo on Your Device</h3>
                 <button
                   onClick={() => setShowGuide(false)}
                   className="rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
@@ -62,7 +62,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'settings' }> = 
                   <>
                     <p>1. Tap the <strong>Share</strong> button in Safari.</p>
                     <p>2. Scroll down and select <strong>Add to Home Screen</strong>.</p>
-                    <p>3. Launch Happy Bingo anytime — it works completely offline.</p>
+                    <p>3. Launch Kelal Bingo anytime — it works completely offline.</p>
                   </>
                 ) : (
                   <>

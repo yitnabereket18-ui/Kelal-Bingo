@@ -5,12 +5,18 @@ export type WinPatternMode = 'any_line' | 'line_or_corners' | 'full_house';
 export type GamePhase = 'PRE_GAME' | 'SHUFFLING' | 'RUNNING' | 'PAUSED' | 'WINNER_SHOWN';
 
 export type VoicePackId =
-  | 'arada_male'
+  | 'nigus'
+  | 'bereket'
+  | 'arada_formal'
+  | 'aradaa'
   | 'custom_clips'
   | 'english_studio'
   | 'african_male'
   | 'russian_male'
-  | 'chinese_male';
+  | 'chinese_male'
+  | 'hindi_accent';
+
+export type DerashRoundingMode = 'nearest_10' | 'exact';
 
 export type AppView = 'play' | 'reports' | 'packages' | 'settings';
 
@@ -82,7 +88,14 @@ export interface RoundAuditEvent {
   id: string;
   timestamp: string;
   actor: string;
-  action: 'round_started' | 'manual_call' | 'undo_ball' | 'round_cancelled' | 'round_completed';
+  action:
+    | 'round_started'
+    | 'manual_call'
+    | 'undo_ball'
+    | 'reshuffle'
+    | 'late_claim_override'
+    | 'round_cancelled'
+    | 'round_completed';
   detail: string;
   ball?: number;
 }
@@ -240,10 +253,13 @@ export interface AppSettings {
   preferredAmVoiceName: string;
   showAmharicNicknames: boolean;
   autoPlaySeconds: number; // 1 to 10
-  deductionPercent: number; // 10 to 50
+  deductionPercent: number; // 0 to 90 (displayed as % or decimal like 0.2)
+  derashRounding?: DerashRoundingMode;
   defaultPatternMode: WinPatternMode;
   contactPhone: string;
   hallName: string;
+  hallCity?: string;
+  hallAddress?: string;
   autoAlertOnWin: boolean;
   autoPauseOnWin: boolean;
   manualCallingEnabled: boolean;
@@ -279,6 +295,7 @@ export interface ActiveGameSnapshot {
   shuffleCommitHash?: string;
   shuffleNonce?: string;
   fullShuffledOrder?: number[];
+  derashRounding?: DerashRoundingMode;
   callLog?: BallCallEvent[];
   auditLog?: RoundAuditEvent[];
 }

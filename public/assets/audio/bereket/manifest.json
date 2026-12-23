@@ -1,0 +1,483 @@
+{
+  "id": "bereket",
+  "name": "Amharic Bereket",
+  "totalClips": 79,
+  "ballCount": 75,
+  "totalBytes": 542277,
+  "clips": [
+    {
+      "key": "START",
+      "url": "assets/audio/bereket/START.mp3",
+      "duration": 1.413,
+      "bytes": 6219
+    },
+    {
+      "key": "B1",
+      "url": "assets/audio/bereket/B1.mp3",
+      "duration": 1.263,
+      "bytes": 5643
+    },
+    {
+      "key": "B10",
+      "url": "assets/audio/bereket/B10.mp3",
+      "duration": 1.508,
+      "bytes": 6603
+    },
+    {
+      "key": "B11",
+      "url": "assets/audio/bereket/B11.mp3",
+      "duration": 1.462,
+      "bytes": 6411
+    },
+    {
+      "key": "B12",
+      "url": "assets/audio/bereket/B12.mp3",
+      "duration": 1.425,
+      "bytes": 6315
+    },
+    {
+      "key": "B13",
+      "url": "assets/audio/bereket/B13.mp3",
+      "duration": 1.595,
+      "bytes": 6987
+    },
+    {
+      "key": "B14",
+      "url": "assets/audio/bereket/B14.mp3",
+      "duration": 1.65,
+      "bytes": 7179
+    },
+    {
+      "key": "B15",
+      "url": "assets/audio/bereket/B15.mp3",
+      "duration": 1.606,
+      "bytes": 6987
+    },
+    {
+      "key": "B2",
+      "url": "assets/audio/bereket/B2.mp3",
+      "duration": 1.407,
+      "bytes": 6219
+    },
+    {
+      "key": "B3",
+      "url": "assets/audio/bereket/B3.mp3",
+      "duration": 1.409,
+      "bytes": 6219
+    },
+    {
+      "key": "B4",
+      "url": "assets/audio/bereket/B4.mp3",
+      "duration": 1.208,
+      "bytes": 5451
+    },
+    {
+      "key": "B5",
+      "url": "assets/audio/bereket/B5.mp3",
+      "duration": 1.473,
+      "bytes": 6507
+    },
+    {
+      "key": "B6",
+      "url": "assets/audio/bereket/B6.mp3",
+      "duration": 1.638,
+      "bytes": 7179
+    },
+    {
+      "key": "B7",
+      "url": "assets/audio/bereket/B7.mp3",
+      "duration": 1.418,
+      "bytes": 6315
+    },
+    {
+      "key": "B8",
+      "url": "assets/audio/bereket/B8.mp3",
+      "duration": 1.302,
+      "bytes": 5835
+    },
+    {
+      "key": "B9",
+      "url": "assets/audio/bereket/B9.mp3",
+      "duration": 1.358,
+      "bytes": 6027
+    },
+    {
+      "key": "G46",
+      "url": "assets/audio/bereket/G46.mp3",
+      "duration": 1.808,
+      "bytes": 7851
+    },
+    {
+      "key": "G47",
+      "url": "assets/audio/bereket/G47.mp3",
+      "duration": 1.736,
+      "bytes": 7563
+    },
+    {
+      "key": "G48",
+      "url": "assets/audio/bereket/G48.mp3",
+      "duration": 1.733,
+      "bytes": 7563
+    },
+    {
+      "key": "G49",
+      "url": "assets/audio/bereket/G49.mp3",
+      "duration": 1.792,
+      "bytes": 7755
+    },
+    {
+      "key": "G50",
+      "url": "assets/audio/bereket/G50.mp3",
+      "duration": 1.693,
+      "bytes": 7371
+    },
+    {
+      "key": "G51",
+      "url": "assets/audio/bereket/G51.mp3",
+      "duration": 1.689,
+      "bytes": 7371
+    },
+    {
+      "key": "G52",
+      "url": "assets/audio/bereket/G52.mp3",
+      "duration": 1.498,
+      "bytes": 6603
+    },
+    {
+      "key": "G53",
+      "url": "assets/audio/bereket/G53.mp3",
+      "duration": 1.531,
+      "bytes": 6699
+    },
+    {
+      "key": "G54",
+      "url": "assets/audio/bereket/G54.mp3",
+      "duration": 1.412,
+      "bytes": 6219
+    },
+    {
+      "key": "G55",
+      "url": "assets/audio/bereket/G55.mp3",
+      "duration": 1.485,
+      "bytes": 6507
+    },
+    {
+      "key": "G56",
+      "url": "assets/audio/bereket/G56.mp3",
+      "duration": 1.581,
+      "bytes": 6891
+    },
+    {
+      "key": "G57",
+      "url": "assets/audio/bereket/G57.mp3",
+      "duration": 1.594,
+      "bytes": 6987
+    },
+    {
+      "key": "G58",
+      "url": "assets/audio/bereket/G58.mp3",
+      "duration": 1.769,
+      "bytes": 7659
+    },
+    {
+      "key": "G59",
+      "url": "assets/audio/bereket/G59.mp3",
+      "duration": 1.659,
+      "bytes": 7275
+    },
+    {
+      "key": "G60",
+      "url": "assets/audio/bereket/G60.mp3",
+      "duration": 1.431,
+      "bytes": 6315
+    },
+    {
+      "key": "I16",
+      "url": "assets/audio/bereket/I16.mp3",
+      "duration": 1.857,
+      "bytes": 8043
+    },
+    {
+      "key": "I17",
+      "url": "assets/audio/bereket/I17.mp3",
+      "duration": 1.557,
+      "bytes": 6795
+    },
+    {
+      "key": "I18",
+      "url": "assets/audio/bereket/I18.mp3",
+      "duration": 1.572,
+      "bytes": 6891
+    },
+    {
+      "key": "I19",
+      "url": "assets/audio/bereket/I19.mp3",
+      "duration": 1.511,
+      "bytes": 6603
+    },
+    {
+      "key": "I20",
+      "url": "assets/audio/bereket/I20.mp3",
+      "duration": 1.681,
+      "bytes": 7371
+    },
+    {
+      "key": "I21",
+      "url": "assets/audio/bereket/I21.mp3",
+      "duration": 1.667,
+      "bytes": 7275
+    },
+    {
+      "key": "I22",
+      "url": "assets/audio/bereket/I22.mp3",
+      "duration": 1.419,
+      "bytes": 6315
+    },
+    {
+      "key": "I23",
+      "url": "assets/audio/bereket/I23.mp3",
+      "duration": 1.738,
+      "bytes": 7563
+    },
+    {
+      "key": "I24",
+      "url": "assets/audio/bereket/I24.mp3",
+      "duration": 1.349,
+      "bytes": 6027
+    },
+    {
+      "key": "I25",
+      "url": "assets/audio/bereket/I25.mp3",
+      "duration": 1.436,
+      "bytes": 6315
+    },
+    {
+      "key": "I26",
+      "url": "assets/audio/bereket/I26.mp3",
+      "duration": 1.522,
+      "bytes": 6699
+    },
+    {
+      "key": "I27",
+      "url": "assets/audio/bereket/I27.mp3",
+      "duration": 1.295,
+      "bytes": 5739
+    },
+    {
+      "key": "I28",
+      "url": "assets/audio/bereket/I28.mp3",
+      "duration": 1.57,
+      "bytes": 6891
+    },
+    {
+      "key": "I29",
+      "url": "assets/audio/bereket/I29.mp3",
+      "duration": 1.523,
+      "bytes": 6699
+    },
+    {
+      "key": "I30",
+      "url": "assets/audio/bereket/I30.mp3",
+      "duration": 1.321,
+      "bytes": 5931
+    },
+    {
+      "key": "N31",
+      "url": "assets/audio/bereket/N31.mp3",
+      "duration": 1.362,
+      "bytes": 6027
+    },
+    {
+      "key": "N32",
+      "url": "assets/audio/bereket/N32.mp3",
+      "duration": 1.382,
+      "bytes": 6123
+    },
+    {
+      "key": "N33",
+      "url": "assets/audio/bereket/N33.mp3",
+      "duration": 1.525,
+      "bytes": 6699
+    },
+    {
+      "key": "N34",
+      "url": "assets/audio/bereket/N34.mp3",
+      "duration": 1.433,
+      "bytes": 6315
+    },
+    {
+      "key": "N35",
+      "url": "assets/audio/bereket/N35.mp3",
+      "duration": 1.492,
+      "bytes": 6603
+    },
+    {
+      "key": "N36",
+      "url": "assets/audio/bereket/N36.mp3",
+      "duration": 1.436,
+      "bytes": 6315
+    },
+    {
+      "key": "N37",
+      "url": "assets/audio/bereket/N37.mp3",
+      "duration": 1.423,
+      "bytes": 6315
+    },
+    {
+      "key": "N38",
+      "url": "assets/audio/bereket/N38.mp3",
+      "duration": 1.455,
+      "bytes": 6411
+    },
+    {
+      "key": "N39",
+      "url": "assets/audio/bereket/N39.mp3",
+      "duration": 2.059,
+      "bytes": 8811
+    },
+    {
+      "key": "N40",
+      "url": "assets/audio/bereket/N40.mp3",
+      "duration": 1.298,
+      "bytes": 5835
+    },
+    {
+      "key": "N41",
+      "url": "assets/audio/bereket/N41.mp3",
+      "duration": 1.386,
+      "bytes": 6123
+    },
+    {
+      "key": "N42",
+      "url": "assets/audio/bereket/N42.mp3",
+      "duration": 1.267,
+      "bytes": 5643
+    },
+    {
+      "key": "N43",
+      "url": "assets/audio/bereket/N43.mp3",
+      "duration": 1.633,
+      "bytes": 7179
+    },
+    {
+      "key": "N44",
+      "url": "assets/audio/bereket/N44.mp3",
+      "duration": 1.466,
+      "bytes": 6507
+    },
+    {
+      "key": "N45",
+      "url": "assets/audio/bereket/N45.mp3",
+      "duration": 1.69,
+      "bytes": 7371
+    },
+    {
+      "key": "NOWIN",
+      "url": "assets/audio/bereket/NOWIN.mp3",
+      "duration": 2.037,
+      "bytes": 8715
+    },
+    {
+      "key": "O61",
+      "url": "assets/audio/bereket/O61.mp3",
+      "duration": 1.909,
+      "bytes": 8235
+    },
+    {
+      "key": "O62",
+      "url": "assets/audio/bereket/O62.mp3",
+      "duration": 1.625,
+      "bytes": 7083
+    },
+    {
+      "key": "O63",
+      "url": "assets/audio/bereket/O63.mp3",
+      "duration": 1.707,
+      "bytes": 7467
+    },
+    {
+      "key": "O64",
+      "url": "assets/audio/bereket/O64.mp3",
+      "duration": 1.481,
+      "bytes": 6507
+    },
+    {
+      "key": "O65",
+      "url": "assets/audio/bereket/O65.mp3",
+      "duration": 1.55,
+      "bytes": 6795
+    },
+    {
+      "key": "O66",
+      "url": "assets/audio/bereket/O66.mp3",
+      "duration": 1.687,
+      "bytes": 7371
+    },
+    {
+      "key": "O67",
+      "url": "assets/audio/bereket/O67.mp3",
+      "duration": 1.56,
+      "bytes": 6891
+    },
+    {
+      "key": "O68",
+      "url": "assets/audio/bereket/O68.mp3",
+      "duration": 1.596,
+      "bytes": 6987
+    },
+    {
+      "key": "O69",
+      "url": "assets/audio/bereket/O69.mp3",
+      "duration": 1.677,
+      "bytes": 7275
+    },
+    {
+      "key": "O70",
+      "url": "assets/audio/bereket/O70.mp3",
+      "duration": 1.328,
+      "bytes": 5931
+    },
+    {
+      "key": "O71",
+      "url": "assets/audio/bereket/O71.mp3",
+      "duration": 1.46,
+      "bytes": 6411
+    },
+    {
+      "key": "O72",
+      "url": "assets/audio/bereket/O72.mp3",
+      "duration": 1.406,
+      "bytes": 6219
+    },
+    {
+      "key": "O73",
+      "url": "assets/audio/bereket/O73.mp3",
+      "duration": 1.449,
+      "bytes": 6411
+    },
+    {
+      "key": "O74",
+      "url": "assets/audio/bereket/O74.mp3",
+      "duration": 1.396,
+      "bytes": 6219
+    },
+    {
+      "key": "O75",
+      "url": "assets/audio/bereket/O75.mp3",
+      "duration": 1.512,
+      "bytes": 6603
+    },
+    {
+      "key": "UNREG",
+      "url": "assets/audio/bereket/UNREG.mp3",
+      "duration": 2.98,
+      "bytes": 12555
+    },
+    {
+      "key": "WIN",
+      "url": "assets/audio/bereket/WIN.mp3",
+      "duration": 2.47,
+      "bytes": 10443
+    }
+  ]
+}

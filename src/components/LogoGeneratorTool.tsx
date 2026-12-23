@@ -389,7 +389,7 @@ export const LogoGeneratorTool: React.FC<LogoGeneratorToolProps> = ({
   const [template, setTemplate] = useState<LogoTemplateId>('royal_seal');
   const [paletteId, setPaletteId] = useState<string>('crimson_gold');
   const [icon, setIcon] = useState<LogoIconId>('ball');
-  const [title, setTitle] = useState(hallName || 'Happy Bingo');
+  const [title, setTitle] = useState(hallName || 'Kelal Bingo');
   const [tagline, setTagline] = useState('75-BALL HALL');
   const [monogram, setMonogram] = useState(defaultMonogram);
   const [justApplied, setJustApplied] = useState(false);
@@ -397,7 +397,7 @@ export const LogoGeneratorTool: React.FC<LogoGeneratorToolProps> = ({
   const palette = PALETTES.find((p) => p.id === paletteId) ?? PALETTES[0];
 
   useEffect(() => {
-    setTitle(hallName || 'Happy Bingo');
+    setTitle(hallName || 'Kelal Bingo');
   }, [hallName]);
 
   const redraw = useCallback(() => {
@@ -422,7 +422,7 @@ export const LogoGeneratorTool: React.FC<LogoGeneratorToolProps> = ({
     if (!canvasRef.current) return;
     const a = document.createElement('a');
     a.href = canvasRef.current.toDataURL('image/png');
-    a.download = `${(title || 'happy-bingo').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.png`;
+    a.download = `${(title || 'kelal-bingo').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-logo.png`;
     a.click();
     onNotify?.('Downloaded 512×512 PNG hall logo', 'info');
   };
@@ -471,7 +471,7 @@ export const LogoGeneratorTool: React.FC<LogoGeneratorToolProps> = ({
               type="button"
               onClick={() => {
                 onApplyLogo(null);
-                onNotify?.('Reset to default Happy Bingo icon', 'info');
+                onNotify?.('Reset to default Kelal Bingo icon', 'info');
               }}
               className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 cursor-pointer"
             >

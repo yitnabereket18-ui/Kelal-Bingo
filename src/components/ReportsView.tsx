@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Download, Printer, ShieldCheck, Trash2 } from 'lucide-react';
 import { RoundRecord } from '../types/bingo';
+import { formatPercentDecimal, parsePercentInput } from '../utils/gameRules';
 import { AppLang, getTranslations } from '../utils/i18n';
 import { downloadTextFile } from '../utils/packageCrypto';
 import { getTodayDateKey } from '../utils/storage';
@@ -11,6 +12,14 @@ interface ReportsViewProps {
   canClearRounds: boolean;
   language?: AppLang;
   hallName?: string;
+  hallCity?: string;
+  hallAddress?: string;
+  contactPhone?: string;
+  deductionPercent?: number;
+  remainingBalance?: number;
+  canEditSettings?: boolean;
+  isRoundActive?: boolean;
+  onUpdatePercent?: (nextPercent: number) => void;
   onClearRounds: () => void;
 }
 
@@ -18,7 +27,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   rounds,
   canClearRounds,
   language = 'en',
-  hallName = 'Happy Bingo',
+  hallName = 'Kelal Bingo',
+  hallCity = '',
+  hallAddress = '',
+  contactPhone = '',
+  deductionPercent = 20,
+  remainingBalance,
+  canEditSettings = false,
+  isRoundActive = false,
+  onUpdatePercent,
   onClearRounds,
 }) => {
   const t = getTranslations(language);
@@ -26,6 +43,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [customDate, setCustomDate] = useState(getTodayDateKey());
   const [confirmClear, setConfirmClear] = useState(false);
   const [proofRound, setProofRound] = useState<RoundRecord | null>(null);
+  const [percentDraft, setPercentDraft] = useState<string>(formatPercentDecimal(deductionPercent));
+
+  useEffect(() => {
+    setPercentDraft(formatPercentDecimal(deductionPercent));
+  }, [deductionPercent]);
+
+  const percentEditable = Boolean(onUpdatePercent && canEditSettings && !isRoundActive);
 
   const reportPeriodLabel =
     dateFilter === 'today' ? getTodayDateKey() : dateFilter === 'custom' ? customDate : t.allTime;
@@ -125,7 +149,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ].join(',');
     const fileStamp = dateFilter === 'all' ? 'all' : dateFilter === 'custom' ? customDate : getTodayDateKey();
     downloadTextFile(
-      `happy-bingo-daily-close-${fileStamp}.csv`,
+      `kelal-bingo-daily-close-${fileStamp}.csv`,
       [header.join(','), ...rows, summaryRow].join('\n'),
       'text/csv',
     );
@@ -136,7 +160,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6 print:p-0">
+    <div
+      id="printable-daily-close"
+      className="mx-auto w-full max-w-[1280px] space-y-6 px-4 py-6 sm:px-6 print:max-w-none print:space-y-4 print:bg-white print:p-0 print:text-slate-950"
+    >
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
         <div>
@@ -206,6 +233,85 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             {t.exportCsv}
           </button>
         </div>
+      </div>
+
+      {/* Hall Summary Bar (matches traditional Bingo hall account strip with inline editable Percent) */}
+      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+            <thead className="bg-sky-700 text-white">
+              <tr>
+                <th className="px-4 py-2.5 font-bold">Name</th>
+                <th className="px-4 py-2.5 font-bold">City</th>
+                <th className="px-4 py-2.5 font-bold">Address</th>
+                <th className="px-4 py-2.5 font-bold">Phone No</th>
+                <th className="px-4 py-2.5 text-right font-bold">Income</th>
+                <th className="px-4 py-2.5 text-center font-bold">Percent</th>
+                <th className="px-4 py-2.5 text-right font-bold">Total Commission</th>
+              </tr>
+            </thead>
+            <tbody className="bg-[var(--surface)]">
+              <tr className="border-t border-[var(--border)] font-semibold">
+                <td className="px-4 py-3">{hallName}</td>
+                <td className="px-4 py-3 text-[var(--fg-muted)]">{hallCity || '—'}</td>
+                <td className="px-4 py-3 text-[var(--fg-muted)]">{hallAddress || '—'}</td>
+                <td className="font-mono-num px-4 py-3">{contactPhone || '—'}</td>
+                <td className="font-mono-num px-4 py-3 text-right">{stats.income.toLocaleString()}</td>
+                <td className="px-4 py-2 text-center">
+                  {percentEditable ? (
+                    <div className="inline-flex flex-col items-center">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Edit commission percent"
+                        value={percentDraft}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setPercentDraft(raw);
+                          const parsed = parsePercentInput(raw);
+                          if (parsed !== null && onUpdatePercent) {
+                            onUpdatePercent(parsed);
+                          }
+                        }}
+                        onBlur={() => {
+                          const parsed = parsePercentInput(percentDraft);
+                          if (parsed !== null && onUpdatePercent) {
+                            onUpdatePercent(parsed);
+                            setPercentDraft(formatPercentDecimal(parsed));
+                          } else {
+                            setPercentDraft(formatPercentDecimal(deductionPercent));
+                          }
+                        }}
+                        className="font-mono-num w-20 rounded-lg border-2 border-amber-500 bg-amber-500/10 px-2 py-1 text-center text-sm font-extrabold text-[var(--fg)] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        title="Type 0.2 or 20% to update house commission"
+                      />
+                      <span className="mt-0.5 text-[10px] font-medium text-[var(--fg-muted)]">
+                        {deductionPercent}%
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="font-mono-num inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1 text-sm font-bold">
+                      {formatPercentDecimal(deductionPercent)}
+                      <span className="text-[11px] font-medium text-[var(--fg-muted)]">
+                        ({deductionPercent}%)
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className="font-mono-num px-4 py-3 text-right font-extrabold text-emerald-700 dark:text-emerald-400">
+                  {stats.income.toLocaleString()}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {typeof remainingBalance === 'number' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] bg-emerald-500/8 px-4 py-3">
+            <span className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
+              ቀሪ ብር፡ <span className="font-mono-num">{remainingBalance.toLocaleString()}</span>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Daily Close Summary Card */}

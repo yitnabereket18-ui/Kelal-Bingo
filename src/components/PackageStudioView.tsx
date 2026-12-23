@@ -505,7 +505,7 @@ export const PackageStudioView: React.FC<PackageStudioViewProps> = ({
                   type="text"
                   value={aDisplayName}
                   onChange={(e) => setADisplayName(e.target.value)}
-                  placeholder="e.g. Hawassa Happy Bingo"
+                  placeholder="e.g. Hawassa Kelal Bingo"
                   className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm"
                 />
               </div>

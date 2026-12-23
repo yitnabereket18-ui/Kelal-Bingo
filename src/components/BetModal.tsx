@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Check, Coins, LayoutGrid, Play, X } from 'lucide-react';
 import { PATTERN_OPTIONS, QUICK_BET_AMOUNTS } from '../data/constants';
-import { WinPatternMode } from '../types/bingo';
+import { DerashRoundingMode, WinPatternMode } from '../types/bingo';
+import { calculateRoundEconomics, formatPercentDecimal } from '../utils/gameRules';
 import { AppLang, getTranslations } from '../utils/i18n';
 
 interface BetModalProps {
@@ -9,6 +10,7 @@ interface BetModalProps {
   playerCount: number;
   currentBalance: number;
   deductionPercent: number;
+  derashRounding?: DerashRoundingMode;
   defaultPatternMode: WinPatternMode;
   language?: AppLang;
   onOpenPicker?: () => void;
@@ -23,6 +25,7 @@ export const BetModal: React.FC<BetModalProps> = ({
   playerCount,
   currentBalance,
   deductionPercent,
+  derashRounding = 'nearest_10',
   defaultPatternMode,
   language = 'en',
   onOpenPicker,
@@ -31,7 +34,7 @@ export const BetModal: React.FC<BetModalProps> = ({
 }) => {
   const t = getTranslations(language);
   const [step, setStep] = useState<StartStep>('cards');
-  const [stake, setStake] = useState<number>(30);
+  const [stake, setStake] = useState<number>(20);
   const [patternMode, setPatternMode] = useState<WinPatternMode>(defaultPatternMode);
 
   React.useEffect(() => {
@@ -44,11 +47,13 @@ export const BetModal: React.FC<BetModalProps> = ({
   if (!open) return null;
 
   const safeStake = Math.max(0, Math.round(stake));
-  const totalPot = safeStake * playerCount;
-  const deductionCoins = Math.round((totalPot * deductionPercent) / 100);
-  const winnerPayout = Math.max(0, totalPot - deductionCoins);
-  const balanceAfter = currentBalance - deductionCoins;
-  const insufficient = deductionCoins > currentBalance;
+  const econ = calculateRoundEconomics(safeStake, playerCount, deductionPercent, derashRounding);
+  const totalPot = econ.totalPot;
+  const deductionCoins = econ.houseIncome;
+  const winnerPayout = econ.winnerPayout;
+  const balanceAfter = currentBalance - totalPot;
+  const insufficient = totalPot > currentBalance;
+  const pctDecimal = formatPercentDecimal(deductionPercent);
 
   const steps: { id: StartStep; label: string }[] = [
     { id: 'cards', label: t.step1Short },
@@ -141,6 +146,33 @@ export const BetModal: React.FC<BetModalProps> = ({
                 </button>
               )}
             </div>
+
+            {playerCount > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                  Quick-Start Stake Preset
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[10, 20, 50, 100].map((amt) => (
+                    <button
+                      key={`fast-${amt}`}
+                      type="button"
+                      onClick={() => {
+                        setStake(amt);
+                        setStep('confirm');
+                      }}
+                      className={`font-mono-num min-h-[44px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
+                        safeStake === amt
+                          ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                          : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
+                      }`}
+                    >
+                      {amt} ETB
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {playerCount === 0 && (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-800 dark:text-amber-300">
@@ -238,12 +270,17 @@ export const BetModal: React.FC<BetModalProps> = ({
                   </strong>
                 </span>
                 <span>
-                  {t.houseFee} ({deductionPercent}%):{' '}
+                  {t.houseFee} ({pctDecimal} / {deductionPercent}%):{' '}
                   <strong className="font-mono-num text-[var(--fg)]">
                     {deductionCoins.toLocaleString()} ETB
                   </strong>
                 </span>
               </div>
+              {derashRounding === 'nearest_10' && (
+                <div className="mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  Derash rounded to nearest 10 ETB (change in Settings)
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2">
@@ -283,10 +320,10 @@ export const BetModal: React.FC<BetModalProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--fg-muted)]">
-                  {t.houseFee} ({deductionPercent}%)
+                  {t.houseFee} ({pctDecimal} / {deductionPercent}%)
                 </span>
-                <span className="font-mono-num font-bold text-red-600 dark:text-red-400">
-                  -{deductionCoins.toLocaleString()} ETB
+                <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
+                  {deductionCoins.toLocaleString()} ETB
                 </span>
               </div>
               <div className="flex justify-between border-t border-[var(--border)] pt-2.5">
@@ -303,11 +340,9 @@ export const BetModal: React.FC<BetModalProps> = ({
                 <span className="font-mono-num font-bold">{currentBalance.toLocaleString()} ብር</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">
-                  {t.houseFee} ({deductionPercent}%)
-                </span>
-                <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
-                  -{deductionCoins.toLocaleString()} ብር
+                <span className="text-[var(--fg-muted)]">{t.totalBetDeducted}</span>
+                <span className="font-mono-num font-bold text-red-600 dark:text-red-400">
+                  -{totalPot.toLocaleString()} ብር
                 </span>
               </div>
               <div className="flex justify-between border-t border-[var(--border)] pt-2">

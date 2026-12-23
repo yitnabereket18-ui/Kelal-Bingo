@@ -64,6 +64,7 @@ export interface Translations {
   winPattern: string;
   totalPot: string;
   houseFee: string;
+  totalBetDeducted: string;
   winnerPrize: string;
   currentBalance: string;
   balanceAfter: string;
@@ -84,6 +85,8 @@ export interface Translations {
   continueGame: string;
   acceptSingleWinner: string;
   acceptSplitWinners: string;
+  approveLateClaim: string;
+  rejectLateClaim: string;
   splitRuleNote: string;
   blockedCardPrefix: string;
 
@@ -186,11 +189,12 @@ const EN: Translations = {
   betPerCartela: 'Stake per cartela (ETB)',
   winPattern: 'Winning pattern',
   totalPot: 'Total pot',
-  houseFee: 'House fee',
+  houseFee: 'Host profit',
+  totalBetDeducted: 'Total bet deducted',
   winnerPrize: 'Winner prize (ደራሽ)',
   currentBalance: 'Current balance',
   balanceAfter: 'Balance after start',
-  insufficientBalance: 'Insufficient balance for house fee. Recharge in Settings first.',
+  insufficientBalance: 'Insufficient package balance for this round total bet. Recharge in Settings first.',
   continueLabel: 'Continue',
   backLabel: 'Back',
   confirmStart: 'Confirm & Start Round',
@@ -201,13 +205,15 @@ const EN: Translations = {
   typeCardNumber: 'Enter cartela number (e.g. 12)',
   checkButton: 'Check',
   winnerHeading: 'WINNER',
-  invalidLateHeading: 'Invalid Late Claim',
+  invalidLateHeading: 'Late Claim — Host Decision',
   notWinnerHeading: 'Not a Winner',
   continueGame: 'Continue Game',
   acceptSingleWinner: 'Confirm Winner & End Round',
   acceptSplitWinners: 'Split Pot & End Round',
+  approveLateClaim: 'Approve Anyway (Pay Winner)',
+  rejectLateClaim: 'Reject — Continue Game',
   splitRuleNote: 'Only cards completing on the exact same last ball called split the pot evenly. Remainder goes to house.',
-  blockedCardPrefix: 'Blocked — Misprinted PDF',
+  blockedCardPrefix: 'Card Unavailable',
 
   tvNowCalling: 'NOW CALLING',
   tvPaused: 'PAUSED',
@@ -301,12 +307,13 @@ const AM: Translations = {
   needAtLeastOneCard: 'ለመቀጠል ቢያንስ 1 ትክክለኛ ካርቴላ ይምረጡ።',
   betPerCartela: 'የአንድ ካርቴላ መደብ (ብር)',
   winPattern: 'የማሸነፊያ መስመር',
-  totalPot: 'ጠቅላላ ገንዘብ',
-  houseFee: 'የቤት ኮሚሽን',
+  totalPot: 'ጠቅላላ መደብ',
+  houseFee: 'የቤት ትርፍ',
+  totalBetDeducted: 'የተቀነሰ ጠቅላላ መደብ',
   winnerPrize: 'የአሸናፊ ደራሽ',
   currentBalance: 'ያለው ቀሪ ሂሳብ',
   balanceAfter: 'ከጨዋታ በኋላ ቀሪ',
-  insufficientBalance: 'ለቤት ኮሚሽን በቂ ቀሪ ሂሳብ የለም። በቅንብሮች ይሙሉ።',
+  insufficientBalance: 'ለዚህ ዙር ጠቅላላ መደብ በቂ ቀሪ ሂሳብ የለም። በቅንብሮች ይሙሉ።',
   continueLabel: 'ቀጥል',
   backLabel: 'ተመለስ',
   confirmStart: 'አረጋግጥና ጨዋታ ጀምር',
@@ -317,13 +324,15 @@ const AM: Translations = {
   typeCardNumber: 'የካርቴላ ቁጥር ያስገቡ (ምሳሌ 12)',
   checkButton: 'አረጋግጥ',
   winnerHeading: 'አሸናፊ',
-  invalidLateHeading: 'የዘገየ / ያልተቀበለ ጥያቄ',
+  invalidLateHeading: 'የዘገየ ጥያቄ — እርስዎ ይወስኑ',
   notWinnerHeading: 'አላሸነፈም',
   continueGame: 'ጨዋታ ቀጥል',
   acceptSingleWinner: 'አሸናፊ አጽድቅና ዙር ጨርስ',
   acceptSplitWinners: 'ደራሽ አካፍልና ዙር ጨርስ',
+  approveLateClaim: 'ተቀበልና አሸናፊ አድርግ',
+  rejectLateClaim: 'አትቀበል — ጨዋታ ቀጥል',
   splitRuleNote: 'በተመሳሳይ የመጨረሻ ኳስ ላይ ያሸነፉ ካርቴላዎች ብቻ ደራሹን እኩል ይካፈላሉ።',
-  blockedCardPrefix: 'ታግዷል — የተሳሳተ ህትመት',
+  blockedCardPrefix: 'ካርቴላው አይገኝም',
 
   tvNowCalling: 'አሁን እየተጠራ ያለው',
   tvPaused: 'ጨዋታው ቆሟል',

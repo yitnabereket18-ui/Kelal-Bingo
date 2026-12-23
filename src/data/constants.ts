@@ -22,7 +22,7 @@ export function formatBallLabel(num: number): string {
   return `${getLetterForNumber(num)}-${num}`;
 }
 
-export const QUICK_BET_AMOUNTS = [10, 30, 50, 100, 200, 500, 1000, 2000];
+export const QUICK_BET_AMOUNTS = [10, 20, 30, 50, 100, 200, 500, 1000];
 
 /** Temporary starter trial credit for testing (lower to 200 or 0 before final launch). */
 export const TRIAL_STARTING_BALANCE_ETB = 10000;
@@ -223,7 +223,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ambienceVolume: 0.25,
   ambienceEnabled: false,
   ambienceStyle: 'hall_hum',
-  voicePack: 'arada_male',
+  voicePack: 'nigus',
   aiVoiceEnabled: true,
   amharicVoiceGender: 'female',
   preferredEnVoiceName: '',
@@ -231,57 +231,94 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showAmharicNicknames: true,
   autoPlaySeconds: 4,
   deductionPercent: 20,
+  derashRounding: 'nearest_10',
   defaultPatternMode: 'any_line',
   contactPhone: '0975 900 091',
-  hallName: 'Happy Bingo',
+  hallName: 'Kelal Bingo',
+  hallCity: '',
+  hallAddress: '',
   autoAlertOnWin: true,
   autoPauseOnWin: false,
   manualCallingEnabled: false,
   language: 'en',
 };
 
-export const ARADA_CLIP_BASE_URL = appAssetUrl('assets/audio/arada');
-export const ARADA_CLIP_MANIFEST_URL = appAssetUrl('assets/audio/arada/manifest.json');
+export const RECORDED_VOICE_PACK_IDS = ['nigus', 'bereket', 'arada_formal', 'aradaa'] as const;
+export type RecordedVoicePackId = (typeof RECORDED_VOICE_PACK_IDS)[number];
 
-export function getAradaClipUrl(key: string): string {
-  return `${ARADA_CLIP_BASE_URL}/${key.toUpperCase()}.mp3`;
+export function isRecordedVoicePack(id: string): id is RecordedVoicePackId {
+  return (RECORDED_VOICE_PACK_IDS as readonly string[]).includes(id);
 }
+
+export function getVoiceClipUrl(packId: RecordedVoicePackId, key: string): string {
+  return appAssetUrl(`assets/audio/${packId}/${key.toUpperCase()}.mp3`);
+}
+
+export function getVoiceManifestUrl(packId: RecordedVoicePackId): string {
+  return appAssetUrl(`assets/audio/${packId}/manifest.json`);
+}
+
+export const DRUM_SHUFFLE_SFX_URL = appAssetUrl('assets/audio/sfx/drum-shuffle.mp3');
 
 export const VOICE_PACKS = [
   {
-    id: 'arada_male' as const,
-    name: 'Arada Male Voice',
-    badge: '76 Real Clips',
-    description: 'Plays the real sliced & cleaned recordings from Bingo_1.mp3 (Start + all 75 balls B1–O75) offline.',
+    id: 'nigus' as const,
+    name: 'Nigus',
+    badge: 'Amharic',
+    description: 'Clear formal Amharic male voice (75/75 offline).',
+  },
+  {
+    id: 'bereket' as const,
+    name: 'Bereket',
+    badge: 'Amharic + Win',
+    description: 'Amharic male caller with Win & Not-Winner cues.',
+  },
+  {
+    id: 'arada_formal' as const,
+    name: 'Arada Formal',
+    badge: 'Nicknames',
+    description: 'Classic Addis caller with Arada nicknames.',
+  },
+  {
+    id: 'aradaa' as const,
+    name: 'Aradaa',
+    badge: 'Classic',
+    description: 'Traditional digit-pair caller (2 clips use Arada Formal).',
   },
   {
     id: 'custom_clips' as const,
-    name: 'Amharic Female Host',
-    badge: 'Custom MP3 Pack',
-    description: 'Uses your uploaded or sliced MP3 clips (B1–O75, start, win, nowin) stored offline as your Amharic female host.',
+    name: 'Female Host',
+    badge: 'Custom',
+    description: 'Your uploaded or recorded MP3 clips.',
   },
   {
     id: 'english_studio' as const,
-    name: 'Female English',
-    badge: 'Natural Studio',
-    description: 'Warm, clear female English letter-number announcements with natural pacing and HD voice caching.',
+    name: 'English',
+    badge: 'Studio',
+    description: 'Clear English letter-number caller.',
+  },
+  {
+    id: 'hindi_accent' as const,
+    name: 'Hindi Accent',
+    badge: 'Fun',
+    description: 'Energetic Indian English bingo caller.',
   },
   {
     id: 'african_male' as const,
-    name: 'African Male (Comedy)',
-    badge: 'Funny MC',
-    description: 'Playful East & West African comedy hall MC with buna, bajaj & uncle jokes tailored for Ethiopian halls.',
+    name: 'African MC',
+    badge: 'Fun',
+    description: 'Warm, funny African hall MC.',
   },
   {
     id: 'russian_male' as const,
-    name: 'Russian Accent (Comedy)',
-    badge: 'Funny MC',
-    description: 'Dramatic, booming theatrical Russian game-show host delivering cheeky comedy lines on every ball.',
+    name: 'Russian',
+    badge: 'Fun',
+    description: 'Dramatic Russian game-show host.',
   },
   {
     id: 'chinese_male' as const,
-    name: 'Chinese Accent (Comedy)',
-    badge: 'Funny MC',
-    description: 'Super upbeat, energetic lucky game-show caller with fast playful comedy catchphrases on every ball.',
+    name: 'Chinese',
+    badge: 'Fun',
+    description: 'Upbeat energetic lucky host.',
   },
 ];

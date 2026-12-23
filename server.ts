@@ -832,7 +832,7 @@ async function startServer() {
     }
     const roomCode = generateRoomCode();
     const hostSecret = crypto.randomBytes(24).toString('hex');
-    const hallName = sanitizeNote(req.body?.hallName, 60) || 'Happy Bingo';
+    const hallName = sanitizeNote(req.body?.hallName, 60) || 'Kelal Bingo';
     const rawLogo = typeof req.body?.hallLogoDataUrl === 'string' ? req.body.hallLogoDataUrl : null;
     const hallLogoDataUrl =
       rawLogo && /^data:image\/(png|jpeg|webp);base64,/i.test(rawLogo) && rawLogo.length < 350_000
@@ -1113,7 +1113,7 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Happy Bingo server listening on http://localhost:${PORT}`);
+    console.log(`Kelal Bingo server listening on http://localhost:${PORT}`);
   });
 }
 

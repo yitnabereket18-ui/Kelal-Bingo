@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 
 interface LotteryDrum3DProps {
-  /** Number preview shown on the hero ejected ball if desired */
+  /** Whether the drum animation loop is running */
   active?: boolean;
   /** Optional diameter in px (defaults to 270 on desktop) */
   size?: number;
+  /** Number of uncalled balls still inside the drum (capped visually at 32) */
+  remainingCount?: number;
 }
 
 interface SimBall {
@@ -35,10 +37,11 @@ const PALETTES = [
 
 const LETTERS = ['B', 'I', 'N', 'G', 'O'] as const;
 
-function createBalls(): SimBall[] {
+function createBalls(targetCount = 30): SimBall[] {
+  const count = Math.max(4, Math.min(32, targetCount));
   const balls: SimBall[] = [];
   const used = new Set<number>();
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < count; i++) {
     let n = Math.floor(Math.random() * 75) + 1;
     while (used.has(n)) n = (n % 75) + 1;
     used.add(n);
@@ -46,15 +49,15 @@ function createBalls(): SimBall[] {
     const pal = PALETTES[colIdx];
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
-    const dist = 0.25 + Math.random() * 0.52;
+    const dist = 0.2 + Math.random() * 0.56;
     balls.push({
       x: dist * Math.sin(phi) * Math.cos(theta),
       y: dist * Math.cos(phi),
       z: dist * Math.sin(phi) * Math.sin(theta),
-      vx: (Math.random() - 0.5) * 0.055,
-      vy: (Math.random() - 0.5) * 0.055,
-      vz: (Math.random() - 0.5) * 0.055,
-      radius: 0.145,
+      vx: (Math.random() - 0.5) * 0.09,
+      vy: (Math.random() - 0.5) * 0.09,
+      vz: (Math.random() - 0.5) * 0.09,
+      radius: count > 24 ? 0.132 : 0.145,
       label: LETTERS[colIdx],
       num: n,
       colorTop: pal.top,
@@ -62,7 +65,7 @@ function createBalls(): SimBall[] {
       colorBot: pal.bot,
       textColor: pal.text,
       spin: Math.random() * Math.PI * 2,
-      spinSpeed: (Math.random() - 0.5) * 0.22,
+      spinSpeed: (Math.random() - 0.5) * 0.34,
     });
   }
   return balls;
@@ -72,7 +75,11 @@ function createBalls(): SimBall[] {
  * Ultra-realistic 60fps 3D perspective spherical glass & brass lottery blower machine
  * with depth-sorted wire ribs, air-jet turbulence, elastic ball collisions, and specular lighting.
  */
-export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, size = 270 }) => {
+export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
+  active = true,
+  size = 270,
+  remainingCount = 75,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -84,7 +91,7 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = size;
-    const height = size + 34; // extra space for brass stand & floor shadow
+    const height = size + 38; // extra space for brass stand, chute & floor shadow
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -92,10 +99,18 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
     const cx = width / 2;
     const cy = size / 2 + 2;
     const sphereR = size * 0.43;
-    const balls = createBalls();
+    const balls = createBalls(Math.min(30, Math.max(4, remainingCount)));
+    const sparks = Array.from({ length: 18 }, () => ({
+      x: (Math.random() - 0.5) * 0.65,
+      y: Math.random() * 1.4 - 0.5,
+      speed: 0.025 + Math.random() * 0.035,
+      alpha: 0.2 + Math.random() * 0.55,
+      r: 1.4 + Math.random() * 2.2,
+    }));
+    const startTime = performance.now();
     let angle = 0;
     let rafId = 0;
-    let lastTime = performance.now();
+    let lastTime = startTime;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -178,32 +193,39 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
       ctx.stroke();
     };
 
-    const stepPhysics = (dt: number) => {
+    const stepPhysics = (dt: number, power: number) => {
       const step = Math.min(dt, 2.2);
+      for (const sp of sparks) {
+        sp.y -= sp.speed * (0.65 + power * 0.75) * step;
+        if (sp.y < -0.92) {
+          sp.y = 0.88;
+          sp.x = (Math.random() - 0.5) * 0.58;
+        }
+      }
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
         // Realistic air-jet blower swirl from the bottom pushing balls upward & spinning around
         const distXZ = Math.hypot(b.x, b.z) + 0.001;
-        const jetBoost = b.y > 0.35 ? -0.0052 : -0.0018;
-        b.vy += (0.0019 + jetBoost) * step; // balance gravity with blower jet
-        // Tangential vortex swirl
-        b.vx += (-b.z / distXZ) * 0.0028 * step;
-        b.vz += (b.x / distXZ) * 0.0028 * step;
+        const jetBoost = (b.y > 0.3 ? -0.0085 : -0.0024) * power;
+        b.vy += (0.0032 + jetBoost) * step; // stronger gravity + blower jet bounce
+        // Tangential vortex swirl that spins up smoothly
+        b.vx += (-b.z / distXZ) * (0.0056 * power) * step;
+        b.vz += (b.x / distXZ) * (0.0056 * power) * step;
         // Occasional puff turbulence near bottom vent
-        if (b.y > 0.55 && Math.random() < 0.28) {
-          b.vy -= 0.018 + Math.random() * 0.016;
-          b.vx += (Math.random() - 0.5) * 0.02;
-          b.vz += (Math.random() - 0.5) * 0.02;
+        if (b.y > 0.45 && Math.random() < 0.36 * power) {
+          b.vy -= (0.028 + Math.random() * 0.026) * power;
+          b.vx += (Math.random() - 0.5) * 0.032 * power;
+          b.vz += (Math.random() - 0.5) * 0.032 * power;
         }
         // Air drag
-        b.vx *= 0.992;
-        b.vy *= 0.992;
-        b.vz *= 0.992;
+        b.vx *= 0.991;
+        b.vy *= 0.991;
+        b.vz *= 0.991;
 
         b.x += b.vx * step;
         b.y += b.vy * step;
         b.z += b.vz * step;
-        b.spin += b.spinSpeed * step;
+        b.spin += b.spinSpeed * (0.7 + power * 0.9) * step;
 
         // Constrain inside spherical glass drum
         const maxR = 1 - b.radius - 0.03;
@@ -269,10 +291,15 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
     const drawFrame = (now: number) => {
       const dt = (now - lastTime) / 16.6667;
       lastTime = now;
+      const elapsedSec = (now - startTime) / 1000;
+      // Smooth mechanical ramp-up then full vigorous tumbling swirl
+      const ramp = Math.min(1, 0.45 + elapsedSec * 1.45);
+      const power = 0.92 + Math.sin(elapsedSec * 5.2) * 0.14;
+      const effectivePower = ramp * power;
 
       if (!prefersReduced) {
-        angle += 0.042 * Math.min(dt, 2);
-        stepPhysics(dt);
+        angle += (0.068 * ramp) * Math.min(dt, 2);
+        stepPhysics(dt, effectivePower);
       }
 
       ctx.clearRect(0, 0, width, height);
@@ -330,14 +357,26 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
       ctx.arc(cx, cy, sphereR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle rising golden air-stream glow from bottom blower
-      const airGrad = ctx.createRadialGradient(cx, cy + sphereR * 0.85, 4, cx, cy + sphereR * 0.5, sphereR * 0.65);
-      airGrad.addColorStop(0, 'rgba(251, 191, 36, 0.25)');
+      // Subtle rising golden air-stream glow + shimmering air-jet particles from bottom blower
+      const airGrad = ctx.createRadialGradient(cx, cy + sphereR * 0.85, 4, cx, cy + sphereR * 0.45, sphereR * 0.72);
+      airGrad.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
+      airGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.1)');
       airGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
       ctx.fillStyle = airGrad;
       ctx.beginPath();
       ctx.arc(cx, cy, sphereR, 0, Math.PI * 2);
       ctx.fill();
+
+      for (const sp of sparks) {
+        const px = cx + sp.x * sphereR;
+        const py = cy + sp.y * sphereR;
+        if (Math.hypot(px - cx, py - cy) < sphereR - 6) {
+          ctx.fillStyle = `rgba(254, 240, 138, ${sp.alpha * 0.42})`;
+          ctx.beginPath();
+          ctx.arc(px, py, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       // 4. Back half of rotating 3D brass cage ribs
       for (let k = 0; k < 4; k++) {
@@ -454,14 +493,14 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({ active = true, siz
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [active, size]);
+  }, [active, size, remainingCount]);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: size, height: size + 34 }}
-      className="block drop-shadow-[0_18px_45px_rgba(245,158,11,0.38)]"
-      aria-label="3D Lottery drum shuffling 75 balls"
+      style={{ width: size, height: size + 38 }}
+      className="block drop-shadow-[0_22px_50px_rgba(245,158,11,0.44)]"
+      aria-label={`3D Lottery drum shuffling ${remainingCount} balls`}
     />
   );
 };

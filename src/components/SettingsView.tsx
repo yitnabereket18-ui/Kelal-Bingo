@@ -3,13 +3,18 @@ import {
   CheckCircle2,
   Coins,
   Copy,
+  Download,
+  Eye,
+  FileText,
   FileUp,
   Image as ImageIcon,
   LogOut,
   Mic,
+  Minus,
   Moon,
   Music2,
   Play,
+  Plus,
   Printer,
   RotateCcw,
   Scissors,
@@ -21,6 +26,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   AMBIENCE_PRESETS,
@@ -33,6 +39,7 @@ import {
   AppSettings,
   Cartela,
   DeckValidationReport,
+  DerashRoundingMode,
   UsedPackageRecord,
   UserAccount,
   VoicePackId,
@@ -47,6 +54,15 @@ import {
   saveCustomClip,
 } from '../utils/audioEngine';
 import { parseCustomDeckJson, serializeDeckJson, validateDeck } from '../utils/cartelaDeck';
+import {
+  SavedCartelaFile,
+  deleteCartelaFile,
+  detectCartelaMediaKind,
+  formatFileSize,
+  loadSavedCartelaFiles,
+  saveCartelaFile,
+} from '../utils/cartelaFiles';
+import { formatPercentDecimal, parsePercentInput } from '../utils/gameRules';
 import { downloadTextFile } from '../utils/packageCrypto';
 import { LedgerIntegrityReport } from '../utils/ledger';
 import { BackupRestoreCard } from './BackupRestoreCard';
@@ -129,10 +145,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [kmtfMsg, setKmtfMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [validationReport, setValidationReport] = useState<DeckValidationReport | null>(null);
   const [customClipCount, setCustomClipCount] = useState(0);
+  const [percentDraft, setPercentDraft] = useState<string>(formatPercentDecimal(settings.deductionPercent));
+  const [voicePacksOpen, setVoicePacksOpen] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [savedFiles, setSavedFiles] = useState<SavedCartelaFile[]>([]);
+  const [previewFile, setPreviewFile] = useState<SavedCartelaFile | null>(null);
+
+  useEffect(() => {
+    setPercentDraft(formatPercentDecimal(settings.deductionPercent));
+  }, [settings.deductionPercent]);
 
   useEffect(() => {
     listCustomClipKeys().then((keys) => setCustomClipCount(keys.length));
   }, [audioClipsVersion]);
+
+  useEffect(() => {
+    loadSavedCartelaFiles().then(setSavedFiles);
+  }, []);
 
   const handleKmtfFile = async (file: File | undefined) => {
     if (!file) return;
@@ -156,6 +185,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleDeckUpload = async (file: File | undefined) => {
     if (!file) return;
+    const mediaKind = detectCartelaMediaKind(file);
+    if (mediaKind) {
+      const res = await saveCartelaFile(file);
+      if (!res.ok) {
+        onNotify(res.error, 'error');
+        return;
+      }
+      setSavedFiles(res.list);
+      onNotify(`Saved ${mediaKind.toUpperCase()} cartela "${file.name}" offline`, 'success');
+      return;
+    }
     const text = await file.text();
     const parsed = parseCustomDeckJson(text);
     if (parsed.error) {
@@ -377,16 +417,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
 
-          {/* Custom Deck JSON */}
+          {/* Upload Cartela File (PNG / JPG / PDF / JSON) */}
           <div className="flex flex-col justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
             <div className="text-xs font-semibold text-[var(--fg-muted)]">
-              Active deck: <strong className="text-[var(--fg)]">{usingCustomDeck ? 'Custom imported deck' : 'Built-in validated 200-card deck'}</strong>
+              Active deck: <strong className="text-[var(--fg)]">{usingCustomDeck ? 'Custom imported deck' : `Built-in validated ${deck.length}-card deck`}</strong>
             </div>
             <div className="flex flex-wrap gap-2">
               <input
                 ref={deckRef}
                 type="file"
-                accept=".json,.hbd"
+                accept=".json,.hbd,.pdf,.png,.jpg,.jpeg,.webp,image/*"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -396,16 +436,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <button
                 type="button"
-                disabled={rulesLocked}
                 onClick={() => deckRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
-                Import JSON Deck
+                Upload PNG / JPG / PDF / JSON
               </button>
               <button
                 type="button"
-                onClick={() => downloadTextFile('happy-bingo-deck-200.json', serializeDeckJson(deck))}
+                onClick={() => downloadTextFile('kelal-bingo-deck-200.json', serializeDeckJson(deck))}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Export JSON
@@ -425,8 +464,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               )}
             </div>
+            <div className="text-[11px] text-[var(--fg-muted)]">
+              JSON loads playable 5×5 grids. PNG, JPG, WebP &amp; PDF files are saved offline to view and print.
+            </div>
           </div>
         </div>
+
+        {/* Saved PNG / Image / PDF Cartela Sheets */}
+        {savedFiles.length > 0 && (
+          <div className="border-t border-[var(--border)] pt-4 space-y-2.5">
+            <div className="text-xs font-bold text-[var(--fg-muted)]">
+              Saved Image &amp; PDF Cartela Sheets ({savedFiles.length})
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {savedFiles.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-2.5"
+                >
+                  {item.kind === 'image' ? (
+                    <img
+                      src={item.dataUrl}
+                      alt={item.name}
+                      className="h-12 w-12 shrink-0 rounded-lg border border-[var(--border)] object-cover bg-white"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400">
+                      <FileText className="h-6 w-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-bold">{item.name}</div>
+                    <div className="text-[11px] text-[var(--fg-muted)]">
+                      {item.kind.toUpperCase()} · {formatFileSize(item.size)}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFile(item)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-bold hover:border-amber-500 cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${item.name}`}
+                      onClick={async () => {
+                        const next = await deleteCartelaFile(item.id);
+                        setSavedFiles(next);
+                        if (previewFile?.id === item.id) setPreviewFile(null);
+                        onNotify(`Removed "${item.name}"`, 'info');
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Deck validation report */}
         {validationReport && (
@@ -563,7 +663,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Custom Branded Hall Logo Generator */}
       <LogoGeneratorTool
-        hallName={settings.hallName || 'Happy Bingo'}
+        hallName={settings.hallName || 'Kelal Bingo'}
         currentLogoDataUrl={settings.customLogoDataUrl}
         onApplyLogo={(dataUrl) => onUpdateSettings({ customLogoDataUrl: dataUrl })}
         onNotify={onNotify}
@@ -706,60 +806,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Sound Effects & Voice Packs */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-extrabold">Voice Packs &amp; Custom Clips</h2>
-            <p className="text-xs text-[var(--fg-muted)]">
-              Arada Male plays 76 real sliced MP3s, Amharic Female Host uses your custom MP3 pack, and comedy accents use cached HD voices offline.
-            </p>
+      {/* Compact Collapsible Voice Packs */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVoicePacksOpen((v) => !v)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3.5 py-1.5 text-sm font-extrabold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+            >
+              <span>Voice Packs</span>
+              <span className="text-xs font-semibold opacity-80">
+                · {VOICE_PACKS.find((v) => v.id === settings.voicePack)?.name ?? settings.voicePack}
+              </span>
+              {voicePacksOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            </button>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => announceBallCall(1, extractAnnounceConfig(settings))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-bold hover:border-amber-500 cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-bold hover:border-amber-500 cursor-pointer"
             >
               <Play className="h-3.5 w-3.5" />
-              Test Call (B-1)
+              Test (B-1)
             </button>
           </div>
         </div>
 
-        {/* Voice Pack cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {VOICE_PACKS.map((vp) => {
-            const active = settings.voicePack === vp.id;
-            return (
-              <button
-                key={vp.id}
-                type="button"
-                onClick={() => {
-                  onUpdateSettings({ voicePack: vp.id as VoicePackId });
-                  onNotify(`Voice pack switched to ${vp.name}`, 'info');
-                }}
-                className={`flex h-full flex-col overflow-hidden rounded-xl border p-4 text-left transition cursor-pointer ${
-                  active ? 'border-emerald-500 bg-emerald-500/10' : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500/60'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-                  <span className="min-w-0 text-sm font-bold leading-snug">{vp.name}</span>
-                  <span
-                    className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+        {voicePacksOpen && (
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+              {VOICE_PACKS.map((vp) => {
+                const active = settings.voicePack === vp.id;
+                return (
+                  <button
+                    key={vp.id}
+                    type="button"
+                    onClick={() => {
+                      onUpdateSettings({ voicePack: vp.id as VoicePackId });
+                      onNotify(`Voice switched to ${vp.name}`, 'info');
+                    }}
+                    title={vp.description}
+                    className={`flex items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
                       active
-                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-white/60 text-emerald-700 dark:bg-white/8 dark:text-emerald-400'
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                        : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500/60'
                     }`}
                   >
-                    {active ? 'Active' : vp.badge}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-[var(--fg-muted)] leading-relaxed">{vp.description}</p>
-              </button>
-            );
-          })}
-        </div>
+                    <span className="truncate text-xs font-bold">{vp.name}</span>
+                    <span
+                      className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-bold ${
+                        active
+                          ? 'bg-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                          : 'text-[var(--fg-muted)]'
+                      }`}
+                    >
+                      {active ? 'On' : vp.badge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {/* Show nicknames toggle + Custom MP3 uploader */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
@@ -827,9 +937,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-          <div className="text-xs font-bold">Offline Arada Voice Pack Ready</div>
+          <div className="text-xs font-bold">Offline Voice Packs &amp; Drum Shuffle Ready</div>
           <div className="mt-0.5 text-[11px] text-[var(--fg-muted)]">
-            All 76 sliced clips (Start + B1–O75, ~1.6 MB total) are bundled and precached directly for airplane-mode play. The original 12 MB raw track was removed from <span className="font-mono-num">public/</span> to keep downloads fast.
+            Nigus, Bereket, Arada Formal, and Aradaa packs (~2.8 MB total including the mechanical drum shuffle sound effect) are bundled and cached for offline play. If a clip is missing in Aradaa (N38/G57), it automatically plays Arada Formal.
           </div>
         </div>
       </div>
@@ -846,34 +956,81 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         <div className="grid gap-5 md:grid-cols-2">
           <div>
-            <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-              <span className="text-[var(--fg-muted)]">House Deduction Percentage</span>
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
+              <span className="text-[var(--fg-muted)]">House Percent (Decimal or %)</span>
               <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
-                {settings.deductionPercent}%
+                {formatPercentDecimal(settings.deductionPercent)} ({settings.deductionPercent}%)
               </span>
             </div>
-            <input
-              type="range"
-              min={10}
-              max={50}
-              step={5}
-              disabled={rulesLocked}
-              value={settings.deductionPercent}
-              onChange={(e) => onUpdateSettings({ deductionPercent: Number(e.target.value) })}
-              className="w-full accent-amber-500 disabled:opacity-45"
-            />
-            <div className="mt-1 flex justify-between text-[11px] text-[var(--fg-muted)]">
-              <span>10%</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                disabled={rulesLocked}
+                value={percentDraft}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setPercentDraft(raw);
+                  const parsed = parsePercentInput(raw);
+                  if (parsed !== null) {
+                    onUpdateSettings({ deductionPercent: parsed });
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = parsePercentInput(percentDraft);
+                  if (parsed !== null) {
+                    onUpdateSettings({ deductionPercent: parsed });
+                    setPercentDraft(formatPercentDecimal(parsed));
+                  } else {
+                    setPercentDraft(formatPercentDecimal(settings.deductionPercent));
+                  }
+                }}
+                placeholder="0.2 or 20%"
+                className="font-mono-num w-28 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm font-bold disabled:opacity-45"
+              />
+              <input
+                type="range"
+                min={0}
+                max={60}
+                step={1}
+                disabled={rulesLocked}
+                value={Math.min(60, Math.round(settings.deductionPercent))}
+                onChange={(e) => onUpdateSettings({ deductionPercent: Number(e.target.value) })}
+                className="flex-1 accent-amber-500 disabled:opacity-45"
+              />
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+              <span>Type 0.2 or 20%</span>
               <button
                 type="button"
                 disabled={rulesLocked}
                 onClick={() => onUpdateSettings({ deductionPercent: 20 })}
                 className="font-semibold hover:text-[var(--fg)] disabled:opacity-45 cursor-pointer"
               >
-                Reset to 20%
+                Reset to 0.2 (20%)
               </button>
-              <span>50%</span>
+              <span>60%</span>
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">
+              Derash (Prize) Rounding
+            </label>
+            <select
+              disabled={rulesLocked}
+              value={settings.derashRounding ?? 'nearest_10'}
+              onChange={(e) =>
+                onUpdateSettings({ derashRounding: e.target.value as DerashRoundingMode })
+              }
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm font-semibold disabled:opacity-45"
+            >
+              <option value="nearest_10">Nearest 10 ETB (Hall Chart · 7×10 → 60)</option>
+              <option value="exact">Exact ETB (Standard Math · 7×10 → 56)</option>
+            </select>
+            <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
+              House income absorbs the small rounding difference so prize + house always equals the total pot.
+            </p>
           </div>
 
           <div>
@@ -904,6 +1061,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">City</label>
+            <input
+              type="text"
+              disabled={rulesLocked}
+              value={settings.hallCity ?? ''}
+              onChange={(e) => onUpdateSettings({ hallCity: e.target.value })}
+              placeholder="e.g. Addis Ababa"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm font-semibold disabled:opacity-45"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Address</label>
+            <input
+              type="text"
+              disabled={rulesLocked}
+              value={settings.hallAddress ?? ''}
+              onChange={(e) => onUpdateSettings({ hallAddress: e.target.value })}
+              placeholder="e.g. Bole Road"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-sm font-semibold disabled:opacity-45"
+            />
+          </div>
+
+          <div className="md:col-span-2">
             <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Support Phone Number</label>
             <input
               type="text"
@@ -949,13 +1130,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Permanent Cloud Database Sync for Redeemed Codes & Round Reports */}
-      <CloudSyncCard
-        onSyncNow={onCloudSyncNow}
-        lastSyncSummary={lastCloudSyncSummary}
-        onNotify={onNotify}
-      />
-
       {/* One-Click Checksum-Verified Backup & Restore (IndexedDB) */}
       <BackupRestoreCard
         hallId={hallId}
@@ -966,20 +1140,101 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onNotify={onNotify}
       />
 
-      {/* Signed Append-Only Balance Ledger & Browser Security Limits */}
-      <LedgerIntegrityCard
-        report={ledgerIntegrity}
-        anchorMaxSeq={ledgerAnchorMaxSeq}
-        checking={checkingLedger}
-        onRecheck={() => onVerifyLedger?.()}
-      />
+      {/* Technical / Advanced diagnostics tucked away so everyday hall screens stay simple */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left text-sm font-bold text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+        >
+          <span>Advanced / Technical Info</span>
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)]">
+            {showAdvanced ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          </span>
+        </button>
 
-      {/* Offline Service Worker, Audio & Package Integrity Diagnostics */}
-      <OfflineDiagnosticsCard
-        hallId={hallId}
-        usedPackageCount={usedPackages.length}
-        onNotify={onNotify}
-      />
+        {showAdvanced && (
+          <div className="mt-4 space-y-5">
+            <CloudSyncCard
+              onSyncNow={onCloudSyncNow}
+              lastSyncSummary={lastCloudSyncSummary}
+              onNotify={onNotify}
+            />
+            <LedgerIntegrityCard
+              report={ledgerIntegrity}
+              anchorMaxSeq={ledgerAnchorMaxSeq}
+              checking={checkingLedger}
+              onRecheck={() => onVerifyLedger?.()}
+            />
+            <OfflineDiagnosticsCard
+              hallId={hallId}
+              usedPackageCount={usedPackages.length}
+              onNotify={onNotify}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Uploaded Image / PDF Cartela Preview & Print Modal */}
+      {previewFile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-extrabold">{previewFile.name}</h3>
+                <p className="text-[11px] text-[var(--fg-muted)]">
+                  {previewFile.kind.toUpperCase()} · {formatFileSize(previewFile.size)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewFile.dataUrl}
+                  download={previewFile.name}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-bold hover:border-amber-500"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-bold text-white hover:bg-[var(--brand-hover)] cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFile(null)}
+                  className="rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Close preview"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              id="printable-cartela-media"
+              className="flex flex-1 items-center justify-center overflow-auto bg-slate-100 p-4 dark:bg-slate-900"
+            >
+              {previewFile.kind === 'image' ? (
+                <img
+                  src={previewFile.dataUrl}
+                  alt={previewFile.name}
+                  className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain bg-white shadow print:max-h-screen print:shadow-none"
+                />
+              ) : (
+                <iframe
+                  src={previewFile.dataUrl}
+                  title={previewFile.name}
+                  className="h-[75vh] w-full rounded-lg border border-[var(--border)] bg-white"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

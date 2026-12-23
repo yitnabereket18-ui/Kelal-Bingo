@@ -1,4 +1,12 @@
-import { BallCallEvent, Cartela, GamePhase, UserRole, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import {
+  BallCallEvent,
+  Cartela,
+  DerashRoundingMode,
+  GamePhase,
+  UserRole,
+  WinPatternMode,
+  WinnerCheckResult,
+} from '../types/bingo';
 import { checkCartelaWinner } from './cartelaDeck';
 
 export const ROUNDING_RULE = 'floor_remainder_to_house' as const;
@@ -94,19 +102,72 @@ export interface RoundEconomics {
   winnerPayout: number;
 }
 
-/** Exact integer round pot/fee/prize calculation */
+/**
+ * Exact integer round pot/fee/prize calculation.
+ * When roundingMode === 'nearest_10', the winner payout (Derash) is rounded to the nearest 10 ETB
+ * (matching the Ethiopian hall wall chart for percent = 0.2), while houseIncome = totalPot - winnerPayout
+ * so the pot always balances to the exact birr.
+ */
 export function calculateRoundEconomics(
   stakePerCard: number,
   cardCount: number,
   deductionPercent: number,
+  roundingMode: DerashRoundingMode = 'exact',
 ): RoundEconomics {
   const safeStake = Math.max(0, Math.round(stakePerCard));
   const safeCards = Math.max(0, Math.round(cardCount));
-  const safePct = Math.max(0, Math.min(100, deductionPercent));
+  const safePct = Math.max(0, Math.min(90, deductionPercent));
   const totalPot = safeStake * safeCards;
+  if (totalPot === 0) {
+    return { totalPot: 0, houseIncome: 0, winnerPayout: 0 };
+  }
+  if (roundingMode === 'nearest_10') {
+    const rawPayout = totalPot * (1 - safePct / 100);
+    const roundedPayout = Math.max(0, Math.min(totalPot, Math.round(rawPayout / 10) * 10));
+    return {
+      totalPot,
+      winnerPayout: roundedPayout,
+      houseIncome: Math.max(0, totalPot - roundedPayout),
+    };
+  }
   const houseIncome = Math.round((totalPot * safePct) / 100);
   const winnerPayout = Math.max(0, totalPot - houseIncome);
   return { totalPot, houseIncome, winnerPayout };
+}
+
+/**
+ * Parse editable commission input accepting EITHER decimal (e.g. "0.2", "0.25")
+ * OR percentage (e.g. "20", "20%", "15.5"). Returns percentage in [0, 90], or null if invalid.
+ */
+export function parsePercentInput(raw: string): number | null {
+  const cleaned = raw.trim().replace('%', '').trim();
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) return null;
+  const pct = num > 0 && num < 1 && !raw.includes('%') ? num * 100 : num;
+  if (pct > 90) return null;
+  return Math.round(pct * 100) / 100;
+}
+
+/** Format a percentage like 20 -> "0.2" or 15 -> "0.15" for the hall account summary bar */
+export function formatPercentDecimal(deductionPercent: number): string {
+  const dec = Math.max(0, Math.min(1, deductionPercent / 100));
+  return Number(dec.toFixed(4)).toString();
+}
+
+/**
+ * Reshuffle ONLY the uncalled remaining balls in the middle of a round,
+ * preserving every already-called ball in exact order with zero duplicates or losses.
+ */
+export function reshuffleRemainingBalls(
+  calledNumbers: number[],
+  remainingNumbers: number[],
+): { newRemaining: number[]; newFullOrder: number[] } {
+  const newRemaining = cryptoShuffleNumbers(remainingNumbers);
+  return {
+    newRemaining,
+    newFullOrder: [...calledNumbers, ...newRemaining],
+  };
 }
 
 export interface SplitPayoutResult {

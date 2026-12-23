@@ -24,6 +24,7 @@ interface WinnerCheckerModalProps {
     winners: WinnerCheckResult[],
     payoutMode: 'single' | 'split',
     payoutPerWinner: number,
+    allowLateOverride?: boolean,
   ) => void;
 }
 
@@ -342,9 +343,9 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                           lastBallNumber !== null ? ` (last ball ${lastBallNumber})` : ''
                         } — ይህ ካርቴላ አሸንፏል!`
                       : result.invalidClaimReason === 'missed_ball'
-                        ? `Completed earlier on ball ${result.winningBallNumber ?? '?'} — misses last ball ${
+                        ? `Completed earlier on ball ${result.winningBallNumber ?? '?'} (last ball was ${
                             lastBallNumber ?? '?'
-                          }.`
+                          }). The owner or caller can decide below.`
                         : `${result.missingForClosestLine} away from winning line — ይህ ካርቴላ አላሸነፈም`}
                   </div>
                 </div>
@@ -400,8 +401,25 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
             onClick={onClose}
             className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 text-sm font-bold hover:bg-slate-200/50 dark:hover:bg-slate-800 cursor-pointer"
           >
-            {t.continueGame}
+            {result?.invalidClaimReason === 'missed_ball' ? t.rejectLateClaim : t.continueGame}
           </button>
+          {result?.invalidClaimReason === 'missed_ball' && !result.isWinner && (
+            <button
+              type="button"
+              onClick={() => {
+                onAcceptWinner(
+                  [{ ...result, isWinner: true, isLateClaim: true }],
+                  'single',
+                  winnerPayout,
+                  true,
+                );
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-extrabold text-slate-950 shadow-lg hover:bg-amber-400 cursor-pointer"
+            >
+              <CheckCircle2 className="h-5 w-5" />
+              {t.approveLateClaim}
+            </button>
+          )}
           {(result?.isWinner || chosenWinners.length > 0) && (
             <button
               type="button"
@@ -423,6 +441,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                   finalWinners,
                   finalWinners.length > 1 ? 'split' : 'single',
                   per,
+                  false,
                 );
               }}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"

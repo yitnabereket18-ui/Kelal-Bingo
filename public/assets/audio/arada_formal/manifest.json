@@ -1,0 +1,483 @@
+{
+  "id": "arada_formal",
+  "name": "Arada Formal",
+  "totalClips": 79,
+  "ballCount": 75,
+  "totalBytes": 1063557,
+  "clips": [
+    {
+      "key": "START",
+      "url": "assets/audio/arada_formal/START.mp3",
+      "duration": 1.407,
+      "bytes": 6219
+    },
+    {
+      "key": "B1",
+      "url": "assets/audio/arada_formal/B1.mp3",
+      "duration": 2.571,
+      "bytes": 10923
+    },
+    {
+      "key": "B10",
+      "url": "assets/audio/arada_formal/B10.mp3",
+      "duration": 3.111,
+      "bytes": 13035
+    },
+    {
+      "key": "B11",
+      "url": "assets/audio/arada_formal/B11.mp3",
+      "duration": 3.134,
+      "bytes": 13131
+    },
+    {
+      "key": "B12",
+      "url": "assets/audio/arada_formal/B12.mp3",
+      "duration": 3.229,
+      "bytes": 13515
+    },
+    {
+      "key": "B13",
+      "url": "assets/audio/arada_formal/B13.mp3",
+      "duration": 2.952,
+      "bytes": 12363
+    },
+    {
+      "key": "B14",
+      "url": "assets/audio/arada_formal/B14.mp3",
+      "duration": 2.987,
+      "bytes": 12555
+    },
+    {
+      "key": "B15",
+      "url": "assets/audio/arada_formal/B15.mp3",
+      "duration": 3.449,
+      "bytes": 14379
+    },
+    {
+      "key": "B2",
+      "url": "assets/audio/arada_formal/B2.mp3",
+      "duration": 2.508,
+      "bytes": 10635
+    },
+    {
+      "key": "B3",
+      "url": "assets/audio/arada_formal/B3.mp3",
+      "duration": 2.642,
+      "bytes": 11211
+    },
+    {
+      "key": "B4",
+      "url": "assets/audio/arada_formal/B4.mp3",
+      "duration": 2.529,
+      "bytes": 10731
+    },
+    {
+      "key": "B5",
+      "url": "assets/audio/arada_formal/B5.mp3",
+      "duration": 2.852,
+      "bytes": 11979
+    },
+    {
+      "key": "B6",
+      "url": "assets/audio/arada_formal/B6.mp3",
+      "duration": 2.904,
+      "bytes": 12267
+    },
+    {
+      "key": "B7",
+      "url": "assets/audio/arada_formal/B7.mp3",
+      "duration": 2.903,
+      "bytes": 12171
+    },
+    {
+      "key": "B8",
+      "url": "assets/audio/arada_formal/B8.mp3",
+      "duration": 3.058,
+      "bytes": 12843
+    },
+    {
+      "key": "B9",
+      "url": "assets/audio/arada_formal/B9.mp3",
+      "duration": 3.134,
+      "bytes": 13131
+    },
+    {
+      "key": "G46",
+      "url": "assets/audio/arada_formal/G46.mp3",
+      "duration": 4.136,
+      "bytes": 17163
+    },
+    {
+      "key": "G47",
+      "url": "assets/audio/arada_formal/G47.mp3",
+      "duration": 3.303,
+      "bytes": 13803
+    },
+    {
+      "key": "G48",
+      "url": "assets/audio/arada_formal/G48.mp3",
+      "duration": 3.41,
+      "bytes": 14283
+    },
+    {
+      "key": "G49",
+      "url": "assets/audio/arada_formal/G49.mp3",
+      "duration": 3.39,
+      "bytes": 14187
+    },
+    {
+      "key": "G50",
+      "url": "assets/audio/arada_formal/G50.mp3",
+      "duration": 3.294,
+      "bytes": 13803
+    },
+    {
+      "key": "G51",
+      "url": "assets/audio/arada_formal/G51.mp3",
+      "duration": 3.366,
+      "bytes": 14091
+    },
+    {
+      "key": "G52",
+      "url": "assets/audio/arada_formal/G52.mp3",
+      "duration": 3.364,
+      "bytes": 14091
+    },
+    {
+      "key": "G53",
+      "url": "assets/audio/arada_formal/G53.mp3",
+      "duration": 3.522,
+      "bytes": 14667
+    },
+    {
+      "key": "G54",
+      "url": "assets/audio/arada_formal/G54.mp3",
+      "duration": 3.228,
+      "bytes": 13515
+    },
+    {
+      "key": "G55",
+      "url": "assets/audio/arada_formal/G55.mp3",
+      "duration": 3.538,
+      "bytes": 14763
+    },
+    {
+      "key": "G56",
+      "url": "assets/audio/arada_formal/G56.mp3",
+      "duration": 3.365,
+      "bytes": 14091
+    },
+    {
+      "key": "G57",
+      "url": "assets/audio/arada_formal/G57.mp3",
+      "duration": 3.293,
+      "bytes": 13803
+    },
+    {
+      "key": "G58",
+      "url": "assets/audio/arada_formal/G58.mp3",
+      "duration": 3.501,
+      "bytes": 14571
+    },
+    {
+      "key": "G59",
+      "url": "assets/audio/arada_formal/G59.mp3",
+      "duration": 3.592,
+      "bytes": 14955
+    },
+    {
+      "key": "G60",
+      "url": "assets/audio/arada_formal/G60.mp3",
+      "duration": 3.237,
+      "bytes": 13515
+    },
+    {
+      "key": "I16",
+      "url": "assets/audio/arada_formal/I16.mp3",
+      "duration": 3.164,
+      "bytes": 13227
+    },
+    {
+      "key": "I17",
+      "url": "assets/audio/arada_formal/I17.mp3",
+      "duration": 3.089,
+      "bytes": 12939
+    },
+    {
+      "key": "I18",
+      "url": "assets/audio/arada_formal/I18.mp3",
+      "duration": 3.38,
+      "bytes": 14091
+    },
+    {
+      "key": "I19",
+      "url": "assets/audio/arada_formal/I19.mp3",
+      "duration": 3.248,
+      "bytes": 13611
+    },
+    {
+      "key": "I20",
+      "url": "assets/audio/arada_formal/I20.mp3",
+      "duration": 2.909,
+      "bytes": 12267
+    },
+    {
+      "key": "I21",
+      "url": "assets/audio/arada_formal/I21.mp3",
+      "duration": 3.084,
+      "bytes": 12939
+    },
+    {
+      "key": "I22",
+      "url": "assets/audio/arada_formal/I22.mp3",
+      "duration": 2.895,
+      "bytes": 12171
+    },
+    {
+      "key": "I23",
+      "url": "assets/audio/arada_formal/I23.mp3",
+      "duration": 2.956,
+      "bytes": 12459
+    },
+    {
+      "key": "I24",
+      "url": "assets/audio/arada_formal/I24.mp3",
+      "duration": 3.113,
+      "bytes": 13035
+    },
+    {
+      "key": "I25",
+      "url": "assets/audio/arada_formal/I25.mp3",
+      "duration": 3.325,
+      "bytes": 13899
+    },
+    {
+      "key": "I26",
+      "url": "assets/audio/arada_formal/I26.mp3",
+      "duration": 3.437,
+      "bytes": 14379
+    },
+    {
+      "key": "I27",
+      "url": "assets/audio/arada_formal/I27.mp3",
+      "duration": 3.003,
+      "bytes": 12651
+    },
+    {
+      "key": "I28",
+      "url": "assets/audio/arada_formal/I28.mp3",
+      "duration": 3.27,
+      "bytes": 13707
+    },
+    {
+      "key": "I29",
+      "url": "assets/audio/arada_formal/I29.mp3",
+      "duration": 3.477,
+      "bytes": 14475
+    },
+    {
+      "key": "I30",
+      "url": "assets/audio/arada_formal/I30.mp3",
+      "duration": 3.454,
+      "bytes": 14379
+    },
+    {
+      "key": "N31",
+      "url": "assets/audio/arada_formal/N31.mp3",
+      "duration": 3.319,
+      "bytes": 13899
+    },
+    {
+      "key": "N32",
+      "url": "assets/audio/arada_formal/N32.mp3",
+      "duration": 3.394,
+      "bytes": 14187
+    },
+    {
+      "key": "N33",
+      "url": "assets/audio/arada_formal/N33.mp3",
+      "duration": 3.163,
+      "bytes": 13227
+    },
+    {
+      "key": "N34",
+      "url": "assets/audio/arada_formal/N34.mp3",
+      "duration": 3.163,
+      "bytes": 13227
+    },
+    {
+      "key": "N35",
+      "url": "assets/audio/arada_formal/N35.mp3",
+      "duration": 3.732,
+      "bytes": 15531
+    },
+    {
+      "key": "N36",
+      "url": "assets/audio/arada_formal/N36.mp3",
+      "duration": 3.629,
+      "bytes": 15147
+    },
+    {
+      "key": "N37",
+      "url": "assets/audio/arada_formal/N37.mp3",
+      "duration": 3.608,
+      "bytes": 15051
+    },
+    {
+      "key": "N38",
+      "url": "assets/audio/arada_formal/N38.mp3",
+      "duration": 3.874,
+      "bytes": 16107
+    },
+    {
+      "key": "N39",
+      "url": "assets/audio/arada_formal/N39.mp3",
+      "duration": 3.796,
+      "bytes": 15819
+    },
+    {
+      "key": "N40",
+      "url": "assets/audio/arada_formal/N40.mp3",
+      "duration": 3.372,
+      "bytes": 14091
+    },
+    {
+      "key": "N41",
+      "url": "assets/audio/arada_formal/N41.mp3",
+      "duration": 3.268,
+      "bytes": 13707
+    },
+    {
+      "key": "N42",
+      "url": "assets/audio/arada_formal/N42.mp3",
+      "duration": 3.613,
+      "bytes": 15051
+    },
+    {
+      "key": "N43",
+      "url": "assets/audio/arada_formal/N43.mp3",
+      "duration": 3.613,
+      "bytes": 15051
+    },
+    {
+      "key": "N44",
+      "url": "assets/audio/arada_formal/N44.mp3",
+      "duration": 3.316,
+      "bytes": 13899
+    },
+    {
+      "key": "N45",
+      "url": "assets/audio/arada_formal/N45.mp3",
+      "duration": 3.311,
+      "bytes": 13803
+    },
+    {
+      "key": "NOWIN",
+      "url": "assets/audio/arada_formal/NOWIN.mp3",
+      "duration": 2.037,
+      "bytes": 8715
+    },
+    {
+      "key": "O61",
+      "url": "assets/audio/arada_formal/O61.mp3",
+      "duration": 3.386,
+      "bytes": 14187
+    },
+    {
+      "key": "O62",
+      "url": "assets/audio/arada_formal/O62.mp3",
+      "duration": 3.229,
+      "bytes": 13515
+    },
+    {
+      "key": "O63",
+      "url": "assets/audio/arada_formal/O63.mp3",
+      "duration": 2.927,
+      "bytes": 12267
+    },
+    {
+      "key": "O64",
+      "url": "assets/audio/arada_formal/O64.mp3",
+      "duration": 3.11,
+      "bytes": 13035
+    },
+    {
+      "key": "O65",
+      "url": "assets/audio/arada_formal/O65.mp3",
+      "duration": 3.255,
+      "bytes": 13611
+    },
+    {
+      "key": "O66",
+      "url": "assets/audio/arada_formal/O66.mp3",
+      "duration": 3.005,
+      "bytes": 12651
+    },
+    {
+      "key": "O67",
+      "url": "assets/audio/arada_formal/O67.mp3",
+      "duration": 3.099,
+      "bytes": 13035
+    },
+    {
+      "key": "O68",
+      "url": "assets/audio/arada_formal/O68.mp3",
+      "duration": 3.56,
+      "bytes": 14859
+    },
+    {
+      "key": "O69",
+      "url": "assets/audio/arada_formal/O69.mp3",
+      "duration": 3.47,
+      "bytes": 14475
+    },
+    {
+      "key": "O70",
+      "url": "assets/audio/arada_formal/O70.mp3",
+      "duration": 3.342,
+      "bytes": 13995
+    },
+    {
+      "key": "O71",
+      "url": "assets/audio/arada_formal/O71.mp3",
+      "duration": 3.463,
+      "bytes": 14475
+    },
+    {
+      "key": "O72",
+      "url": "assets/audio/arada_formal/O72.mp3",
+      "duration": 3.532,
+      "bytes": 14763
+    },
+    {
+      "key": "O73",
+      "url": "assets/audio/arada_formal/O73.mp3",
+      "duration": 3.238,
+      "bytes": 13515
+    },
+    {
+      "key": "O74",
+      "url": "assets/audio/arada_formal/O74.mp3",
+      "duration": 3.134,
+      "bytes": 13131
+    },
+    {
+      "key": "O75",
+      "url": "assets/audio/arada_formal/O75.mp3",
+      "duration": 3.286,
+      "bytes": 13707
+    },
+    {
+      "key": "UNREG",
+      "url": "assets/audio/arada_formal/UNREG.mp3",
+      "duration": 2.981,
+      "bytes": 12555
+    },
+    {
+      "key": "WIN",
+      "url": "assets/audio/arada_formal/WIN.mp3",
+      "duration": 3.003,
+      "bytes": 12651
+    }
+  ]
+}

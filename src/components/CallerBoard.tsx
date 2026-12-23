@@ -27,7 +27,15 @@ import {
   PATTERN_OPTIONS,
   getLetterForNumber,
 } from '../data/constants';
-import { AppSettings, GamePhase, ThemePreset, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import {
+  AppSettings,
+  DerashRoundingMode,
+  GamePhase,
+  ThemePreset,
+  WinPatternMode,
+  WinnerCheckResult,
+} from '../types/bingo';
+import { calculateRoundEconomics } from '../utils/gameRules';
 import { getTranslations } from '../utils/i18n';
 import { AudioWaveformWidget } from './AudioWaveformWidget';
 import { LotteryDrum3D } from './LotteryDrum3D';
@@ -40,11 +48,14 @@ interface CallerBoardProps {
   calledNumbers: number[];
   stakePerCard: number;
   deductionPercent: number;
+  derashRounding?: DerashRoundingMode;
   patternMode: WinPatternMode;
   autoPlayEnabled: boolean;
   roundNumber: number;
   liveWinners: WinnerCheckResult[];
   nearWinCount: number;
+  remainingCount?: number;
+  isMidRoundShuffle?: boolean;
   onSelectCartelas: () => void;
   onViewCartelas: () => void;
   onStartGameClick: () => void;
@@ -61,6 +72,7 @@ interface CallerBoardProps {
   onOpenSessionStats: () => void;
   onOpenTvDisplay: () => void;
   onPreviewShuffle?: () => void;
+  onShuffleRemaining?: () => void;
   previewShuffling?: boolean;
   onCloseShufflePreview?: () => void;
   lastThreeRoundBallSet: Set<number>;
@@ -81,11 +93,14 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   calledNumbers,
   stakePerCard,
   deductionPercent,
+  derashRounding,
   patternMode,
   autoPlayEnabled,
   roundNumber,
   liveWinners,
   nearWinCount,
+  remainingCount,
+  isMidRoundShuffle = false,
   onSelectCartelas,
   onViewCartelas,
   onStartGameClick,
@@ -102,6 +117,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   onOpenSessionStats,
   onOpenTvDisplay,
   onPreviewShuffle,
+  onShuffleRemaining,
   previewShuffling = false,
   onCloseShufflePreview,
   lastThreeRoundBallSet,
@@ -169,9 +185,15 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   }, [calledNumbers.length, currentBall]);
 
   const displayedBall = isTumbling && tumblingBall !== null ? tumblingBall : currentBall;
-  const totalPot = selectedCartelaIds.length * stakePerCard;
-  const houseDeduction = Math.round((totalPot * deductionPercent) / 100);
-  const winnerPayout = Math.max(0, totalPot - houseDeduction);
+  const effectiveRounding: DerashRoundingMode = derashRounding ?? settings.derashRounding ?? 'exact';
+  const econ = calculateRoundEconomics(
+    stakePerCard,
+    selectedCartelaIds.length,
+    deductionPercent,
+    effectiveRounding,
+  );
+  const winnerPayout = econ.winnerPayout;
+  const uncalledCount = remainingCount ?? Math.max(0, 75 - calledNumbers.length);
   const activePattern = PATTERN_OPTIONS.find((p) => p.id === patternMode) ?? PATTERN_OPTIONS[0];
 
   const isGameActive = phase === 'RUNNING' || phase === 'PAUSED' || phase === 'WINNER_SHOWN';
@@ -391,6 +413,13 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
             <div className="perspective-tumbler mt-2 flex w-full items-center justify-center gap-4 sm:gap-6">
               {/* Very large golden-ring 3D tumbler current ball */}
               <div className="perspective-tumbler relative flex h-28 w-28 sm:h-[118px] sm:w-[118px] shrink-0 items-center justify-center">
+                {displayedBall && !isTumbling && (
+                  <span
+                    key={`shadow-${dropSeq}-${currentBall ?? 'idle'}`}
+                    aria-hidden="true"
+                    className="animate-drop-shadow pointer-events-none absolute -bottom-2 left-1/2 h-3.5 w-20 -translate-x-1/2 rounded-full bg-black/55 blur-[4px]"
+                  />
+                )}
                 <div
                   className={`absolute inset-0 rounded-full ${
                     isTumbling
@@ -500,26 +529,13 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   </span>
                   {Array.from({ length: 5 }, (_, idx) => {
                     const num = lastFive[idx];
-                    const isHot = num ? lastThreeRoundBallSet.has(num) : false;
                     return num ? (
                       <div
                         key={`last-${dropSeq}-${num}-${idx}`}
                         style={{ animationDelay: `${idx * 55}ms` }}
-                        title={
-                          isHot
-                            ? `${getLetterForNumber(num)}-${num} · Drawn in the last 3 rounds`
-                            : `${getLetterForNumber(num)}-${num}`
-                        }
-                        className={`animate-recent-roll bingo-ball-idle-dark relative z-10 flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 flex-col items-center justify-center rounded-full text-white shadow-md ${
-                          isHot ? 'animate-hot-ball-glow ring-2 ring-amber-400/90' : ''
-                        }`}
+                        title={`${getLetterForNumber(num)}-${num}`}
+                        className="animate-recent-roll bingo-ball-idle-dark relative z-10 flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 flex-col items-center justify-center rounded-full text-white shadow-md"
                       >
-                        {isHot && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-slate-950"
-                          />
-                        )}
                         <span className="text-[8px] font-bold text-amber-300 leading-none">
                           {getLetterForNumber(num)}
                         </span>
@@ -702,22 +718,22 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className={`grid gap-1.5 ${onShuffleRemaining && (phase === 'RUNNING' || phase === 'PAUSED') && uncalledCount > 1 ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <button
                     type="button"
                     onClick={onViewCartelas}
-                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold cursor-pointer ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs xl:text-sm font-semibold cursor-pointer ${
                       isDark ? 'border-white/12 bg-white/5 hover:bg-white/12' : 'border-slate-200 bg-white hover:bg-slate-100'
                     }`}
                   >
                     <Eye className="h-4 w-4 shrink-0" />
-                    <span>{t.viewCards}</span>
+                    <span className="truncate">{t.viewCards}</span>
                   </button>
                   <button
                     type="button"
                     disabled={!canOperate}
                     onClick={onToggleAutoPlay}
-                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-bold cursor-pointer disabled:opacity-40 ${
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs xl:text-sm font-bold cursor-pointer disabled:opacity-40 ${
                       autoPlayEnabled
                         ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
                         : isDark
@@ -726,28 +742,44 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>{t.auto}</span>
+                    <span className="truncate">{t.auto}</span>
                   </button>
+                  {onShuffleRemaining && (phase === 'RUNNING' || phase === 'PAUSED') && uncalledCount > 1 && (
+                    <button
+                      type="button"
+                      disabled={!canOperate}
+                      onClick={onShuffleRemaining}
+                      title={`Reshuffle the ${uncalledCount} uncalled remaining balls`}
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs xl:text-sm font-bold transition cursor-pointer disabled:opacity-40 ${
+                        isDark
+                          ? 'border-amber-400/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                          : 'border-amber-400/70 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      <Shuffle className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{t.shuffle}</span>
+                    </button>
+                  )}
                   {canUndoLastBall && onUndoLastBall ? (
                     <button
                       type="button"
                       onClick={onUndoLastBall}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-sm font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-1.5 text-xs xl:text-sm font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
                     >
                       <RotateCcw className="h-4 w-4 shrink-0" />
-                      <span>{t.undo}</span>
+                      <span className="truncate">{t.undo}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={!canOperate}
                       onClick={onNewRound}
-                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-2 text-sm font-semibold cursor-pointer disabled:opacity-40 ${
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs xl:text-sm font-semibold cursor-pointer disabled:opacity-40 ${
                         isDark ? 'border-white/12 bg-white/5 hover:bg-red-500/20 hover:text-red-200' : 'border-slate-200 bg-white hover:bg-red-50 hover:text-red-700'
                       }`}
                     >
                       <RotateCcw className="h-4 w-4 shrink-0" />
-                      <span>{t.cancelRound}</span>
+                      <span className="truncate">{t.cancelRound}</span>
                     </button>
                   )}
                 </div>
@@ -771,7 +803,6 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   {nums.map((num) => {
                     const isCalled = calledSet.has(num);
                     const isLatest = currentBall === num;
-                    const isHot = !isLatest && lastThreeRoundBallSet.has(num);
                     return (
                       <button
                         key={`mob-${num}`}
@@ -784,7 +815,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                           isLatest
                             ? 'bingo-ball-latest text-slate-950'
                             : isCalled
-                              ? `bingo-ball-called text-white ${isHot ? 'ring-2 ring-amber-300/80' : ''}`
+                              ? 'bingo-ball-called text-white'
                               : isDark
                                 ? 'bingo-ball-idle-dark text-slate-100'
                                 : 'bingo-ball-idle-light text-slate-900'
@@ -816,7 +847,6 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   {nums.map((num) => {
                     const isCalled = calledSet.has(num);
                     const isLatest = currentBall === num;
-                    const isHot = !isLatest && lastThreeRoundBallSet.has(num);
                     return (
                       <button
                         key={num}
@@ -825,7 +855,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                           if (canManualCall && !isCalled) onManualCallNumber(num);
                         }}
                         disabled={!canManualCall || isCalled}
-                        title={`${
+                        title={
                           isGameActive
                             ? isCalled
                               ? `${letter}-${num} already called`
@@ -833,23 +863,17 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                                 ? `Click to manually call ${letter}-${num} (requires confirmation)`
                                 : 'Manual calling is disabled by owner'
                             : `Start a game to draw ${letter}-${num}`
-                        }${isHot ? ' · Hot (last 3 rounds)' : ''}`}
+                        }
                         className={`font-mono-num relative mx-auto flex h-full w-full max-h-[78px] min-h-[44px] items-center justify-center rounded-full text-[clamp(1.05rem,1.8vw,1.75rem)] font-extrabold leading-none transition-transform duration-150 ${
                           isLatest
                             ? 'bingo-ball-latest scale-105 text-slate-950'
                             : isCalled
-                              ? `bingo-ball-called text-white ${isHot ? 'ring-2 ring-amber-300/80' : ''}`
+                              ? 'bingo-ball-called text-white'
                               : isDark
                                 ? 'bingo-ball-idle-dark text-slate-100/95 hover:scale-105'
                                 : 'bingo-ball-idle-light text-slate-900 hover:scale-105'
                         } ${canManualCall && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
                       >
-                        {isHot && (
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
-                          />
-                        )}
                         {num}
                       </button>
                     );
@@ -876,15 +900,21 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
           }}
         >
           <div className="flex flex-col items-center gap-4 px-4">
-            <LotteryDrum3D active={phase === 'SHUFFLING'} size={280} />
+            <LotteryDrum3D
+              active={phase === 'SHUFFLING'}
+              size={280}
+              remainingCount={isMidRoundShuffle ? uncalledCount : 75}
+            />
 
             <div className="text-center">
               <div className="inline-flex items-center gap-2 text-2xl sm:text-3xl font-black tracking-[0.18em] text-white drop-shadow">
                 <Shuffle className="h-6 w-6 text-amber-400" />
-                SHUFFLING
+                {isMidRoundShuffle ? 'RESHUFFLING' : 'SHUFFLING'}
               </div>
               <div className="mt-1 text-sm font-semibold text-amber-200">
-                ጨዋታው እየተጀመረ ነው · Mixing all 75 balls
+                {isMidRoundShuffle
+                  ? `ቀሪ ኳሶች እየተቀላቀሉ ነው · Mixing ${uncalledCount} remaining balls`
+                  : 'ጨዋታው እየተጀመረ ነው · Mixing all 75 balls'}
               </div>
               {previewShuffling && onCloseShufflePreview && (
                 <button

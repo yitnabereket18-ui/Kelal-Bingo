@@ -1,6 +1,6 @@
 import { ENGLISH_LETTER_PHONETIC, getLetterForNumber } from './constants';
 
-export type ComedyPackId = 'african_male' | 'russian_male' | 'chinese_male';
+export type ComedyPackId = 'african_male' | 'russian_male' | 'chinese_male' | 'hindi_accent';
 
 interface PersonaConfig {
   geminiVoice: 'Puck' | 'Charon' | 'Fenrir';
@@ -284,10 +284,105 @@ export const COMEDY_PERSONAS: Record<ComedyPackId, PersonaConfig> = {
       'Seventy-five! Grand finale! Shout bingo like Bruce Lee!',
     ],
   },
+  hindi_accent: {
+    geminiVoice: 'Puck',
+    style:
+      'Perform like a cheerful, warm, energetic Indian game-show bingo host with an unmistakable, friendly Indian English rhythm and musical rise-and-fall cadence. Clear pronunciation, joyful hospitality, lively chai-shop warmth—never mocking or robotic.',
+    startLine:
+      'Namaste ji! Welcome, welcome everyone! Hold your lucky pens, masala chai ready, drum is spinning fast—chalo, let us start the bingo!',
+    winLine:
+      'Arre wah! Shabash champion! Full celebration, bring the sweets and clap your hands—we have a wonderful Bingo winner!',
+    nowinLine:
+      'Arre no problem ji, not bingo yet! Please check carefully with fresh eyes and keep playing with full confidence!',
+    pitch: 1.04,
+    rate: 1.02,
+    phrases: [
+      'Arre wah! Number one, first ball on the board ji!',
+      'Number two, pair of slippers ready!',
+      'Three! Three wheels on the tuk-tuk, smooth ride!',
+      'Four! Big cricket boundary—four runs!',
+      'Five! High five to your neighbor ji!',
+      'Six! Huge cricket sixer out of the stadium!',
+      'Seven! Very lucky seven, smile big!',
+      'Eight! Round like warm jalebi!',
+      'Nine! Almost ten, keep marking carefully!',
+      'Ten out of ten! Full marks ji!',
+      'Eleven! Two players ready at the crease!',
+      'Twelve! Dozen fresh samosas for the winner!',
+      'Thirteen! No worry, lucky charm for you!',
+      'Fourteen! Happy day, check your card fast!',
+      'Fifteen! Halfway tea break energy!',
+      'Sixteen! Sweet sixteen, eyes wide open!',
+      'Seventeen! Very nice number, tick it quick!',
+      'Eighteen! Big smile, big luck today!',
+      'Nineteen! One step before twenty ji!',
+      'Twenty! Round and shiny like gold coin!',
+      'Twenty-one! Shagun number, very auspicious!',
+      'Twenty-two! Two little ducks swimming happily!',
+      'Twenty-three! Check column I right away!',
+      'Twenty-four! Open all day like the tea stall!',
+      'Twenty-five! Silver jubilee number ji!',
+      'Twenty-six! Quick quick, mark that square!',
+      'Twenty-seven! Lucky breeze coming your way!',
+      'Twenty-eight! Very good, keep going strong!',
+      'Twenty-nine! Almost thirty, stay alert!',
+      'Thirty! Clean and bright, check your middle line!',
+      'Thirty-one! Fresh start for column N!',
+      'Thirty-two! Big friendly smile, everyone!',
+      'Thirty-three! Double three, double blessing!',
+      'Thirty-four! Knock knock, good luck at the door!',
+      'Thirty-five! Super speedy, mark it now!',
+      'Thirty-six! Crisp like hot papad!',
+      'Thirty-seven! Very sweet number ji!',
+      'Thirty-eight! Eyes sharp, do not miss!',
+      'Thirty-nine! Almost forty, heart beating fast!',
+      'Forty! Big boss number, check column N!',
+      'Forty-one! Full excitement in the hall!',
+      'Forty-two! Nice and easy, tick it off!',
+      'Forty-three! Who is only one away?',
+      'Forty-four! Two chairs waiting for the champion!',
+      'Forty-five! Halfway festival, clap together!',
+      'Forty-six! Smooth and steady wins the prize!',
+      'Forty-seven! Golden hour luck right now!',
+      'Forty-eight! Keep marking, victory is close!',
+      'Forty-nine! One more step to fifty ji!',
+      'Fifty! Half century! Raise your bat!',
+      'Fifty-one! Shagun fifty-one, very lucky indeed!',
+      'Fifty-two! Whole year of happy weekends!',
+      'Fifty-three! Check column G right now!',
+      'Fifty-four! Good news on the way!',
+      'Fifty-five! Double five, double celebration!',
+      'Fifty-six! Very fast, mark cleanly!',
+      'Fifty-seven! Spicy like hot masala chai!',
+      'Fifty-eight! Do not blink ji, check carefully!',
+      'Fifty-nine! One tiny step to sixty!',
+      'Sixty! Grand number sixty, stay focused!',
+      'Sixty-one! Someone is getting very close!',
+      'Sixty-two! Tick tock, prize time approaching!',
+      'Sixty-three! Cheerful rhythm in the room!',
+      'Sixty-four! Check those corners closely!',
+      'Sixty-five! Wonderful number, keep smiling!',
+      'Sixty-six! Double six, super lucky!',
+      'Sixty-seven! Lucky star shining on your card!',
+      'Sixty-eight! Almost ready to shout Bingo!',
+      'Sixty-nine! Turn it around, still looks great!',
+      'Seventy! Big ball seventy, check column O!',
+      'Seventy-one! Keep going, almost finished!',
+      'Seventy-two! Strong wind of fortune blowing!',
+      'Seventy-three! Drumroll please, very exciting!',
+      'Seventy-four! Just one tiny number left inside!',
+      'Seventy-five! Full finale! Shout Bingo loudly ji!',
+    ],
+  },
 };
 
 export function isComedyPack(pack: string): pack is ComedyPackId {
-  return pack === 'african_male' || pack === 'russian_male' || pack === 'chinese_male';
+  return (
+    pack === 'african_male' ||
+    pack === 'russian_male' ||
+    pack === 'chinese_male' ||
+    pack === 'hindi_accent'
+  );
 }
 
 export function buildComedyBallCallout(pack: ComedyPackId, num: number): string {

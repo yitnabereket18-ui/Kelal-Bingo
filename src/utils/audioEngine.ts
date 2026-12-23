@@ -2,9 +2,12 @@ import {
   AMHARIC_DIGIT_PHRASING,
   AMHARIC_NUMBERS,
   ARADA_NICKNAMES,
+  DRUM_SHUFFLE_SFX_URL,
   ENGLISH_LETTER_PHONETIC,
-  getAradaClipUrl,
+  RecordedVoicePackId,
   getLetterForNumber,
+  getVoiceClipUrl,
+  isRecordedVoicePack,
 } from '../data/constants';
 import {
   buildComedyBallCallout,
@@ -15,11 +18,11 @@ import { AmbienceStyle, AppSettings, VoicePackId } from '../types/bingo';
 
 /**
  * Studio Offline Bingo Audio & Voice Engine:
- * 1. Real sliced Arada MP3 voice pack (/assets/audio/arada/START.mp3, B1..O75.mp3)
- * 2. Optional server-side Gemini 3.8 HD TTS (/api/tts) cached permanently in IndexedDB for offline play
- * 3. Smart linguist-ranked Web Speech API fallback (prefers Neural/Natural/Online voices)
- * 4. Independent 3-channel Web Audio mixer: Voice Callouts, SFX/Coin Jingles, Hall Ambience
- * 5. Realistic bingo drum shuffle tumbler audio synthesis
+ * 1. Four real sliced Amharic male MP3 voice packs: nigus, bereket, arada_formal, aradaa
+ * 2. Real recorded mechanical bingo drum shuffle SFX (/assets/audio/sfx/drum-shuffle.mp3)
+ * 3. Optional server-side Gemini 3.8 HD TTS (/api/tts) cached permanently in IndexedDB for offline play
+ * 4. Smart linguist-ranked Web Speech API fallback (prefers Neural/Natural/Online voices)
+ * 5. Independent 3-channel Web Audio mixer: Voice Callouts, SFX/Coin Jingles, Hall Ambience
  */
 
 const DB_NAME = 'happy_bingo_audio_v1';
@@ -27,7 +30,9 @@ const STORE_NAME = 'voice_clips';
 
 let audioCtx: AudioContext | null = null;
 let currentClipAudio: HTMLAudioElement | null = null;
-const aradaAudioCache = new Map<string, HTMLAudioElement>();
+let currentShuffleAudio: HTMLAudioElement | null = null;
+const voiceClipCache = new Map<string, HTMLAudioElement>();
+const ARADAA_MISSING_BALLS = new Set(['N38', 'G57']);
 
 // Ambience engine nodes
 let ambienceGain: GainNode | null = null;
@@ -246,54 +251,88 @@ async function tryPlayCustomClip(key: string, volume: number): Promise<boolean> 
   return tryPlayBlob(blob, volume);
 }
 
-/** Play one of the 76 REAL sliced & cleaned Arada MP3 clips */
-async function tryPlayAradaClip(key: string, volume: number): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  try {
-    stopAllVoice();
-    const norm = key.toUpperCase();
-    let audio = aradaAudioCache.get(norm);
-    if (!audio) {
-      audio = new Audio(getAradaClipUrl(norm));
-      audio.preload = 'auto';
-      aradaAudioCache.set(norm, audio);
+/** Resolve fallback pack/url when a specific recorded pack omits an optional clip */
+function getCandidateClipUrls(packId: RecordedVoicePackId, normKey: string): string[] {
+  if (packId === 'aradaa') {
+    if (ARADAA_MISSING_BALLS.has(normKey) || normKey === 'WIN' || normKey === 'NOWIN' || normKey === 'UNREG') {
+      return [getVoiceClipUrl('arada_formal', normKey)];
     }
-    audio.onended = () => {
-      if (currentClipAudio === audio) {
-        currentClipAudio = null;
-        setVoiceActive(false);
+  }
+  if (packId === 'nigus' && (normKey === 'WIN' || normKey === 'NOWIN')) {
+    return [getVoiceClipUrl('bereket', normKey), getVoiceClipUrl('arada_formal', normKey)];
+  }
+  return [getVoiceClipUrl(packId, normKey)];
+}
+
+/** Play a real sliced & loudness-normalized MP3 clip from one of the 4 bundled voice packs */
+async function tryPlayRecordedClip(
+  packId: RecordedVoicePackId,
+  key: string,
+  volume: number,
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  const norm = key.toUpperCase();
+  const candidates = getCandidateClipUrls(packId, norm);
+  for (const url of candidates) {
+    try {
+      stopAllVoice();
+      let audio = voiceClipCache.get(url);
+      if (!audio) {
+        audio = new Audio(url);
+        audio.preload = 'auto';
+        voiceClipCache.set(url, audio);
       }
-    };
-    audio.onerror = () => {
-      if (currentClipAudio === audio) {
-        currentClipAudio = null;
-        setVoiceActive(false);
+      audio.onended = () => {
+        if (currentClipAudio === audio) {
+          currentClipAudio = null;
+          setVoiceActive(false);
+        }
+      };
+      audio.onerror = () => {
+        if (currentClipAudio === audio) {
+          currentClipAudio = null;
+          setVoiceActive(false);
+        }
+      };
+      audio.currentTime = 0;
+      audio.volume = Math.max(0, Math.min(1, volume));
+      currentClipAudio = audio;
+      await audio.play();
+      setVoiceActive(true, 6000);
+      return true;
+    } catch {
+      setVoiceActive(false);
+    }
+  }
+  return false;
+}
+
+/** Pre-warm key voice clips and the real drum shuffle SFX for instant zero-latency playback */
+export function warmVoiceClips(
+  packId: VoicePackId = 'nigus',
+  keys: string[] = ['START', 'WIN', 'NOWIN', 'B1', 'I24', 'N37', 'G46', 'O75'],
+) {
+  if (typeof window === 'undefined') return;
+  if (!voiceClipCache.has(DRUM_SHUFFLE_SFX_URL)) {
+    const sfx = new Audio(DRUM_SHUFFLE_SFX_URL);
+    sfx.preload = 'auto';
+    voiceClipCache.set(DRUM_SHUFFLE_SFX_URL, sfx);
+  }
+  const targetPack: RecordedVoicePackId = isRecordedVoicePack(packId) ? packId : 'nigus';
+  for (const k of keys) {
+    const norm = k.toUpperCase();
+    for (const url of getCandidateClipUrls(targetPack, norm)) {
+      if (!voiceClipCache.has(url)) {
+        const a = new Audio(url);
+        a.preload = 'auto';
+        voiceClipCache.set(url, a);
       }
-    };
-    audio.currentTime = 0;
-    audio.volume = Math.max(0, Math.min(1, volume));
-    currentClipAudio = audio;
-    await audio.play();
-    setVoiceActive(true, 6000);
-    return true;
-  } catch {
-    setVoiceActive(false);
-    return false;
+    }
   }
 }
 
-/** Pre-warm key Arada clips in browser cache for instant zero-latency calling */
-export function warmAradaClips(keys: string[] = ['START', 'B1', 'I24', 'N37', 'G46', 'O75']) {
-  if (typeof window === 'undefined') return;
-  for (const k of keys) {
-    const norm = k.toUpperCase();
-    if (!aradaAudioCache.has(norm)) {
-      const a = new Audio(getAradaClipUrl(norm));
-      a.preload = 'auto';
-      aradaAudioCache.set(norm, a);
-    }
-  }
-}
+/** Backwards-compatible alias */
+export const warmAradaClips = warmVoiceClips;
 
 /** Rank browser speech synthesis voices so neural/natural voices always beat robotic fallbacks */
 export function getRankedVoices(langPrefix: 'en' | 'am'): SpeechSynthesisVoice[] {
@@ -384,11 +423,24 @@ function speakText(
     utter.volume = Math.max(0, Math.min(1, opts.volume));
     const allVoices = window.speechSynthesis.getVoices();
 
-    if (opts.pack === 'custom_clips' || opts.pack === 'arada_male') {
+    if (opts.pack === 'custom_clips' || isRecordedVoicePack(opts.pack)) {
       const picked =
         (opts.preferredAmVoiceName && allVoices.find((v) => v.name === opts.preferredAmVoiceName)) ||
         getRankedVoices('am')[0];
       if (picked) utter.voice = picked;
+    } else if (opts.pack === 'hindi_accent') {
+      const indianVoice =
+        allVoices.find((v) => v.lang.toLowerCase() === 'en-in') ||
+        allVoices.find((v) => v.lang.toLowerCase().startsWith('en-in')) ||
+        allVoices.find((v) => v.lang.toLowerCase().startsWith('hi-')) ||
+        allVoices.find((v) => v.name.toLowerCase().includes('india')) ||
+        getRankedVoices('en')[0];
+      if (indianVoice) {
+        utter.voice = indianVoice;
+        utter.lang = indianVoice.lang || 'en-IN';
+      } else {
+        utter.lang = 'en-IN';
+      }
     } else {
       const picked =
         (opts.preferredEnVoiceName && allVoices.find((v) => v.name === opts.preferredEnVoiceName)) ||
@@ -399,9 +451,9 @@ function speakText(
     if (isComedyPack(opts.pack)) {
       utter.pitch = COMEDY_PERSONAS[opts.pack].pitch;
       utter.rate = COMEDY_PERSONAS[opts.pack].rate;
-    } else if (opts.pack === 'arada_male') {
-      utter.pitch = 0.9;
-      utter.rate = 0.94;
+    } else if (isRecordedVoicePack(opts.pack)) {
+      utter.pitch = 0.92;
+      utter.rate = 0.95;
     } else if (opts.pack === 'custom_clips') {
       utter.pitch = opts.gender === 'male' ? 0.92 : 1.06;
       utter.rate = 0.92;
@@ -469,9 +521,50 @@ export function playTone(
   }
 }
 
-/** Realistic rolling & clacking bingo balls inside a metal wire tumbler */
-export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 1750) {
+/** Play the REAL recorded mechanical bingo drum shuffle SFX (with Web Audio fallback) */
+export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 2600) {
   if (!enabled || volume <= 0.005) return;
+  if (typeof window !== 'undefined') {
+    try {
+      if (currentShuffleAudio) {
+        currentShuffleAudio.pause();
+        currentShuffleAudio.currentTime = 0;
+      }
+      let audio = voiceClipCache.get(DRUM_SHUFFLE_SFX_URL);
+      if (!audio) {
+        audio = new Audio(DRUM_SHUFFLE_SFX_URL);
+        audio.preload = 'auto';
+        voiceClipCache.set(DRUM_SHUFFLE_SFX_URL, audio);
+      }
+      audio.currentTime = 0;
+      audio.volume = Math.max(0, Math.min(1, volume));
+      currentShuffleAudio = audio;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => playSynthShuffleFallback(volume, durationMs));
+      }
+      if (durationMs > 0 && durationMs < 3600) {
+        window.setTimeout(() => {
+          if (currentShuffleAudio === audio && !audio.paused) {
+            try {
+              audio.pause();
+              audio.currentTime = 0;
+            } catch {
+              // ignore
+            }
+          }
+        }, durationMs);
+      }
+      return;
+    } catch {
+      // fall through to Web Audio synthesis
+    }
+  }
+  playSynthShuffleFallback(volume, durationMs);
+}
+
+/** Lightweight fallback tumbler clack synthesis if the MP3 asset cannot play */
+function playSynthShuffleFallback(volume: number, durationMs = 1750) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -705,7 +798,13 @@ export interface AnnounceConfig {
 }
 
 export function extractAnnounceConfig(s: AppSettings): AnnounceConfig {
-  const pack = (s.voicePack as string) === 'female_am' ? 'custom_clips' : s.voicePack;
+  const rawPack = s.voicePack as string;
+  const pack: VoicePackId =
+    rawPack === 'female_am'
+      ? 'custom_clips'
+      : rawPack === 'arada_male'
+        ? 'arada_formal'
+        : s.voicePack;
   return {
     soundEnabled: s.soundEnabled,
     voiceVolume: s.voiceVolume ?? s.volume ?? 0.9,
@@ -748,9 +847,8 @@ export async function announceGameStart(cfg: AnnounceConfig) {
     if (played) return;
   }
 
-  // Real sliced Arada recording!
-  if (cfg.voicePack === 'arada_male') {
-    const played = await tryPlayAradaClip('START', cfg.voiceVolume);
+  if (isRecordedVoicePack(cfg.voicePack)) {
+    const played = await tryPlayRecordedClip(cfg.voicePack, 'START', cfg.voiceVolume);
     if (played) return;
   }
 
@@ -832,9 +930,9 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
     if (played) return;
   }
 
-  // 2. Real sliced Arada Male recordings from Bingo_1.mp3 (ALL 75 numbers!)
-  if (cfg.voicePack === 'arada_male') {
-    const played = await tryPlayAradaClip(clipKey, cfg.voiceVolume);
+  // 2. Real sliced Amharic male recordings (nigus, bereket, arada_formal, aradaa)
+  if (isRecordedVoicePack(cfg.voicePack)) {
+    const played = await tryPlayRecordedClip(cfg.voicePack, clipKey, cfg.voiceVolume);
     if (played) return;
   }
 
@@ -898,17 +996,18 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
     });
   } else {
     const hasAm = getRankedVoices('am').length > 0;
+    const isAradaStyle = cfg.voicePack === 'arada_formal' || cfg.voicePack === 'aradaa';
     if (hasAm) {
-      speakText(buildAmharicBallPhrase(num, cfg.voicePack === 'arada_male'), {
+      speakText(buildAmharicBallPhrase(num, isAradaStyle), {
         volume: cfg.voiceVolume,
         pack: cfg.voicePack,
         preferredAmVoiceName: cfg.preferredAmVoiceName,
-        gender: cfg.voicePack === 'arada_male' ? 'male' : 'female',
+        gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
       });
     } else {
       const nick = ARADA_NICKNAMES[num];
       const fallback =
-        cfg.voicePack === 'arada_male' && nick
+        isAradaStyle && nick
           ? `${ENGLISH_LETTER_PHONETIC[letter]}, ${num}. ${nick.translit}.`
           : buildEnglishBallPhrase(num);
       speakText(fallback, {
@@ -927,6 +1026,11 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
 
   if (cfg.voicePack === 'custom_clips') {
     const played = await tryPlayCustomClip(isWinner ? 'WIN' : 'NOWIN', cfg.voiceVolume);
+    if (played) return;
+  }
+
+  if (isRecordedVoicePack(cfg.voicePack)) {
+    const played = await tryPlayRecordedClip(cfg.voicePack, isWinner ? 'WIN' : 'NOWIN', cfg.voiceVolume);
     if (played) return;
   }
 
@@ -994,7 +1098,21 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
       preferredAmVoiceName: cfg.preferredAmVoiceName,
-      gender: cfg.voicePack === 'arada_male' ? 'male' : 'female',
+      gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
     });
   }
+}
+
+export async function announceUnregistered(cfg: AnnounceConfig) {
+  if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
+  if (isRecordedVoicePack(cfg.voicePack)) {
+    const played = await tryPlayRecordedClip(cfg.voicePack, 'UNREG', cfg.voiceVolume);
+    if (played) return;
+  }
+  speakText('ይህ ካርቴላ አልተመዘገበም', {
+    volume: cfg.voiceVolume,
+    pack: cfg.voicePack,
+    preferredAmVoiceName: cfg.preferredAmVoiceName,
+    gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
+  });
 }

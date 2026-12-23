@@ -8,7 +8,15 @@ import {
   PATTERN_OPTIONS,
   getLetterForNumber,
 } from '../data/constants';
-import { AppSettings, GamePhase, ThemePreset, WinPatternMode, WinnerCheckResult } from '../types/bingo';
+import {
+  AppSettings,
+  DerashRoundingMode,
+  GamePhase,
+  ThemePreset,
+  WinPatternMode,
+  WinnerCheckResult,
+} from '../types/bingo';
+import { calculateRoundEconomics } from '../utils/gameRules';
 import { getTranslations } from '../utils/i18n';
 import { AudioWaveformWidget } from './AudioWaveformWidget';
 import { ConfettiBurst } from './ConfettiBurst';
@@ -25,6 +33,7 @@ interface TvHallDisplayProps {
   selectedCount: number;
   stakePerCard: number;
   deductionPercent: number;
+  derashRounding?: DerashRoundingMode;
   patternMode: WinPatternMode;
   roundNumber: number;
   liveWinners: WinnerCheckResult[];
@@ -48,6 +57,7 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
   selectedCount,
   stakePerCard,
   deductionPercent,
+  derashRounding,
   patternMode,
   roundNumber,
   liveWinners,
@@ -80,8 +90,13 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
   const calledSet = new Set(calledNumbers);
   const currentBall = calledNumbers.length > 0 ? calledNumbers[calledNumbers.length - 1] : null;
   const lastFive = calledNumbers.slice(-6, -1).reverse();
-  const totalPot = selectedCount * stakePerCard;
-  const winnerPayout = Math.max(0, totalPot - Math.round((totalPot * deductionPercent) / 100));
+  const remainingCount = Math.max(0, 75 - calledNumbers.length);
+  const { winnerPayout } = calculateRoundEconomics(
+    stakePerCard,
+    selectedCount,
+    deductionPercent,
+    derashRounding ?? settings.derashRounding ?? 'exact',
+  );
   const activePattern = PATTERN_OPTIONS.find((p) => p.id === patternMode) ?? PATTERN_OPTIONS[0];
   const nickname = currentBall ? ARADA_NICKNAMES[currentBall] : undefined;
   const isGameActive = phase === 'RUNNING' || phase === 'PAUSED' || phase === 'WINNER_SHOWN';
@@ -216,11 +231,15 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
         <div className="flex flex-col items-center justify-center gap-5 rounded-3xl border border-white/12 bg-slate-950/72 p-6 backdrop-blur-md lg:w-[360px] xl:w-[410px] shrink-0">
           {phase === 'SHUFFLING' ? (
             <div className="flex flex-col items-center gap-3">
-              <LotteryDrum3D active size={260} />
+              <LotteryDrum3D active size={260} remainingCount={remainingCount > 0 ? remainingCount : 75} />
               <div className="text-2xl font-black tracking-[0.2em] text-amber-300">
-                SHUFFLING
+                {calledNumbers.length > 0 ? 'RESHUFFLING' : 'SHUFFLING'}
               </div>
-              <div className="text-sm font-semibold text-white/80">ጨዋታው እየተጀመረ ነው</div>
+              <div className="text-sm font-semibold text-white/80">
+                {calledNumbers.length > 0
+                  ? `Mixing ${remainingCount} remaining balls`
+                  : 'ጨዋታው እየተጀመረ ነው'}
+              </div>
             </div>
           ) : (
             <>
@@ -292,13 +311,10 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
                 <div className="flex items-center justify-center gap-2.5">
                   {Array.from({ length: 5 }, (_, idx) => {
                     const num = lastFive[idx];
-                    const isHot = num ? lastThreeRoundBallSet.has(num) : false;
                     return num ? (
                       <div
                         key={`tv-last-${num}-${idx}`}
-                        className={`bingo-ball-idle-dark flex h-12 w-12 xl:h-14 xl:w-14 flex-col items-center justify-center rounded-full text-white shadow-lg ${
-                          isHot ? 'ring-2 ring-amber-400' : ''
-                        }`}
+                        className="bingo-ball-idle-dark flex h-12 w-12 xl:h-14 xl:w-14 flex-col items-center justify-center rounded-full text-white shadow-lg"
                       >
                         <span className="text-[10px] font-bold text-amber-300 leading-none">
                           {getLetterForNumber(num)}
@@ -373,7 +389,6 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
                   {nums.map((num) => {
                     const isCalled = calledSet.has(num);
                     const isLatest = currentBall === num;
-                    const isHot = !isLatest && lastThreeRoundBallSet.has(num);
                     return (
                       <div
                         key={num}
@@ -385,12 +400,6 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
                               : 'bingo-ball-idle-dark text-slate-200/80'
                         }`}
                       >
-                        {isHot && (
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
-                          />
-                        )}
                         {num}
                       </div>
                     );

@@ -351,15 +351,43 @@ export async function ensureSeedUsers(): Promise<UserAccount[]> {
 
 export function loadUsers(): UserAccount[] {
   const users = readJSON<UserAccount[]>(KEYS.users, []);
-  if (users.length > 0 && !users.some((u) => u.role === 'owner')) {
-    const firstOp = users.find((u) => u.role === 'operator');
+  if (users.length === 0) return users;
+
+  const allDeckIds = loadDeck().map((c) => c.id);
+  const allDeckIdSet = new Set(allDeckIds);
+  let changed = false;
+
+  let next = users;
+  if (!next.some((u) => u.role === 'owner')) {
+    const firstOp = next.find((u) => u.role === 'operator');
     if (firstOp) {
-      const migrated = users.map((u) => (u.username === firstOp.username ? { ...u, role: 'owner' as const } : u));
-      writeJSON(KEYS.users, migrated);
-      return migrated;
+      next = next.map((u) => (u.username === firstOp.username ? { ...u, role: 'owner' as const } : u));
+      changed = true;
     }
   }
-  return users;
+
+  next = next.map((u) => {
+    const existing = Array.isArray(u.unlockedCartelas) ? u.unlockedCartelas : [];
+    const existingSet = new Set(existing);
+    let missingAny = false;
+    for (const id of allDeckIdSet) {
+      if (!existingSet.has(id)) {
+        missingAny = true;
+        break;
+      }
+    }
+    if (!missingAny) return u;
+    changed = true;
+    return {
+      ...u,
+      unlockedCartelas: Array.from(new Set([...existing, ...allDeckIds])).sort((a, b) => a - b),
+    };
+  });
+
+  if (changed) {
+    writeJSON(KEYS.users, next);
+  }
+  return next;
 }
 
 export function saveUsers(users: UserAccount[]) {
@@ -379,8 +407,17 @@ export function loadSettings(): AppSettings {
   if ((merged.voicePack as string) === 'female_am') {
     merged.voicePack = 'custom_clips';
   }
+  if ((merged.voicePack as string) === 'arada_male') {
+    merged.voicePack = 'nigus';
+  }
+  if (!merged.derashRounding) {
+    merged.derashRounding = 'nearest_10';
+  }
   if (typeof merged.manualCallingEnabled !== 'boolean') {
     merged.manualCallingEnabled = false;
+  }
+  if (!merged.hallName || merged.hallName.trim().toLowerCase() === 'happy bingo') {
+    merged.hallName = 'Kelal Bingo';
   }
   return merged;
 }

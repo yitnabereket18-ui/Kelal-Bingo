@@ -64,7 +64,7 @@ export const StandaloneTvAudienceView: React.FC<StandaloneTvAudienceViewProps> =
         if (prev) return prev;
         return {
           type: 'STATE_SYNC',
-          hallName: settings.hallName || 'Happy Bingo',
+          hallName: settings.hallName || 'Kelal Bingo',
           logoDataUrl: settings.customLogoDataUrl,
           phase: snap?.phase ?? 'PRE_GAME',
           themeId: settings.themeId,

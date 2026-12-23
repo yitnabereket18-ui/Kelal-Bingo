@@ -491,18 +491,13 @@ describe('Phase 1 — CSPRNG shuffle & SHA-256 commit-reveal', () => {
   });
 });
 
-describe('Pre-Phase 2 — Blocked cards, manual-only undo & ever-drawn checks', () => {
-  it('blocks misprinted PDF cards #4, #37, #60, and #76 while keeping #28 usable', () => {
-    assert.deepEqual([...BLOCKED_CARTELA_IDS], [4, 37, 60, 76]);
-    for (const id of [4, 37, 60, 76]) {
-      assert.equal(isCardBlocked(id), true, `Expected card #${id} to be blocked`);
-      const reason = getBlockedCardReason(id);
-      assert.ok(reason && reason.length > 10, `Expected descriptive reason for card #${id}`);
+describe('Pre-Phase 2 — Card availability, manual-only undo & ever-drawn checks', () => {
+  it('keeps all PDF cards usable while cartelas are not yet physically printed', () => {
+    assert.deepEqual([...BLOCKED_CARTELA_IDS], []);
+    for (const id of [1, 4, 28, 37, 60, 76, 149]) {
+      assert.equal(isCardBlocked(id), false, `Expected card #${id} to be usable`);
+      assert.equal(getBlockedCardReason(id), null);
     }
-    assert.equal(isCardBlocked(28), false);
-    assert.equal(getBlockedCardReason(28), null);
-    assert.equal(isCardBlocked(1), false);
-    assert.equal(isCardBlocked(149), false);
   });
 
   it('limits undo strictly to owner correcting the most recent manual ball call', () => {
@@ -667,15 +662,77 @@ describe('Pre-Phase 2 — Salted PBKDF2 passwords, zero demo accounts & built-in
     assert.deepEqual(res, { ok: false, fingerprint: null });
   });
 
-  it('uses subpath-relative URLs for all 76 Arada audio clips in manifest.json', () => {
-    const manifestPath = path.resolve(process.cwd(), 'public/assets/audio/arada/manifest.json');
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
-      clips: Array<{ id: string; url: string }>;
-    };
-    assert.equal(manifest.clips.length, 76);
-    for (const clip of manifest.clips) {
-      assert.equal(clip.url.startsWith('/'), false, `Audio clip URL must be relative: ${clip.url}`);
-      assert.match(clip.url, /^assets\/audio\/arada\/.+\.mp3$/);
+  it('uses subpath-relative URLs for all 4 recorded voice packs and drum-shuffle SFX', () => {
+    const packs = [
+      { id: 'nigus', minClips: 75 },
+      { id: 'bereket', minClips: 75 },
+      { id: 'arada_formal', minClips: 75 },
+      { id: 'aradaa', minClips: 73 },
+    ];
+    for (const pack of packs) {
+      const manifestPath = path.resolve(process.cwd(), `public/assets/audio/${pack.id}/manifest.json`);
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+        clips: Array<{ id: string; url: string }>;
+      };
+      assert.ok(manifest.clips.length >= pack.minClips, `${pack.id} has too few clips: ${manifest.clips.length}`);
+      for (const clip of manifest.clips) {
+        assert.equal(clip.url.startsWith('/'), false, `Audio clip URL must be relative: ${clip.url}`);
+        assert.match(clip.url, new RegExp(`^assets/audio/${pack.id}/.+\\.mp3$`));
+        const diskPath = path.resolve(process.cwd(), 'public', clip.url);
+        assert.ok(fs.existsSync(diskPath), `Missing audio file: ${diskPath}`);
+        assert.ok(fs.statSync(diskPath).size > 0, `Empty audio file: ${diskPath}`);
+      }
     }
+    const shufflePath = path.resolve(process.cwd(), 'public/assets/audio/sfx/drum-shuffle.mp3');
+    assert.ok(fs.existsSync(shufflePath), 'Missing drum-shuffle.mp3');
+    assert.ok(fs.statSync(shufflePath).size > 1000, 'drum-shuffle.mp3 is unexpectedly small');
+  });
+
+  it('rounds Derash payouts to nearest 10 ETB while preserving pot balance and parses decimal/percent inputs', async () => {
+    const {
+      calculateRoundEconomics,
+      parsePercentInput,
+      formatPercentDecimal,
+      reshuffleRemainingBalls,
+    } = await import('../src/utils/gameRules');
+
+    assert.equal(parsePercentInput('0.2'), 20);
+    assert.equal(parsePercentInput('20%'), 20);
+    assert.equal(parsePercentInput('20'), 20);
+    assert.equal(parsePercentInput('0.15'), 15);
+    assert.equal(parsePercentInput(''), null);
+    assert.equal(parsePercentInput('95'), null);
+    assert.equal(formatPercentDecimal(20), '0.2');
+    assert.equal(formatPercentDecimal(15), '0.15');
+
+    // User 10 ETB wall chart spot-checks at Percent = 0.2 (20%)
+    const chart10: Array<[number, number]> = [
+      [7, 60],
+      [8, 60],
+      [9, 70],
+      [10, 80],
+      [11, 90],
+      [12, 100],
+      [15, 120],
+      [20, 160],
+      [25, 200],
+      [30, 240],
+      [31, 250],
+    ];
+    for (const [cards, expectedDerash] of chart10) {
+      const econ = calculateRoundEconomics(10, cards, 20, 'nearest_10');
+      assert.equal(econ.winnerPayout, expectedDerash, `${cards}*10 Derash mismatch`);
+      assert.equal(econ.winnerPayout + econ.houseIncome, econ.totalPot, 'Pot must always balance');
+    }
+
+    // Mid-round reshuffle preserves called balls in exact order and loses zero uncalled balls
+    const called = [12, 4, 67, 33, 51];
+    const all75 = Array.from({ length: 75 }, (_, i) => i + 1);
+    const remaining = all75.filter((n) => !called.includes(n));
+    const { newRemaining, newFullOrder } = reshuffleRemainingBalls(called, remaining);
+    assert.equal(newRemaining.length, remaining.length);
+    assert.equal(newFullOrder.length, 75);
+    assert.deepEqual(newFullOrder.slice(0, called.length), called);
+    assert.equal(new Set(newFullOrder).size, 75);
   });
 });

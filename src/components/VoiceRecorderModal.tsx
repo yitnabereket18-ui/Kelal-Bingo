@@ -307,7 +307,7 @@ export const VoiceRecorderModal: React.FC<VoiceRecorderModalProps> = ({
       }
       const pack: ShareableVoicePack = {
         format: 'HAPPY_BINGO_VOICE_PACK_V1',
-        packName: packName.trim() || 'Happy Bingo Voice Pack',
+        packName: packName.trim() || 'Kelal Bingo Voice Pack',
         exportedAt: new Date().toISOString(),
         clipCount: Object.keys(clips).length,
         clips,

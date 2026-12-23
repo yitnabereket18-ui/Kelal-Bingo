@@ -90,7 +90,7 @@ import {
   stopAllVoice,
   stopAmbience,
   updateAmbience,
-  warmAradaClips,
+  warmVoiceClips,
 } from './utils/audioEngine';
 import { getBlockedCardReason, getDefaultDeck, isCardBlocked } from './utils/cartelaDeck';
 import {
@@ -113,6 +113,7 @@ import {
   getAllEverDrawnNumbers,
   isOwnerRole,
   isRoundActivePhase,
+  reshuffleRemainingBalls,
 } from './utils/gameRules';
 import { CancelRoundModal, ManualCallConfirmModal, ShuffleProofModal } from './components/RoundActionModals';
 import {
@@ -250,6 +251,7 @@ export default function App() {
   const [fullShuffledOrder, setFullShuffledOrder] = useState<number[] | undefined>(undefined);
   const [callLog, setCallLog] = useState<BallCallEvent[]>([]);
   const [auditLog, setAuditLog] = useState<RoundAuditEvent[]>([]);
+  const [isMidRoundShuffle, setIsMidRoundShuffle] = useState(false);
 
   // Modals
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -420,15 +422,21 @@ export default function App() {
     }
   }, [settings, booted]);
 
-  // Pre-warm Arada voice clips and sync developer ECDSA public key on boot (Firebase disabled in Phase 1)
+  // Pre-warm active recorded voice pack clips + drum shuffle SFX and sync developer public key on boot
   useEffect(() => {
-    warmAradaClips();
+    warmVoiceClips(settings.voicePack);
     syncDeveloperPublicKey().catch(() => {});
     return () => {
       stopAmbience();
       if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!booted) return;
+    warmVoiceClips(settings.voicePack);
+  }, [settings.voicePack, booted]);
 
   const handleCloudSyncNow = useCallback(async () => {
     if (!FIREBASE_ENABLED) return;
@@ -621,7 +629,7 @@ export default function App() {
     if (isTvAudienceRoute) return;
     const payload: TvBroadcastPayload = {
       type: 'STATE_SYNC',
-      hallName: settings.hallName || 'Happy Bingo',
+      hallName: settings.hallName || 'Kelal Bingo',
       logoDataUrl: settings.customLogoDataUrl,
       phase,
       themeId: settings.themeId,
@@ -734,7 +742,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hallId,
-          hallName: settings.hallName || 'Happy Bingo',
+          hallName: settings.hallName || 'Kelal Bingo',
           hallLogoDataUrl: settings.customLogoDataUrl,
         }),
       });
@@ -765,7 +773,7 @@ export default function App() {
         body: JSON.stringify({
           roomCode: liveRoom.roomCode,
           hostSecret: liveRoom.hostSecret,
-          hallName: settings.hallName || 'Happy Bingo',
+          hallName: settings.hallName || 'Kelal Bingo',
           hallLogoDataUrl: settings.customLogoDataUrl,
           phase,
           roundNumber,
@@ -943,11 +951,14 @@ export default function App() {
     (patch: Partial<AppSettings>) => {
       const protectedKeys: Array<keyof AppSettings> = [
         'deductionPercent',
+        'derashRounding',
         'defaultPatternMode',
         'manualCallingEnabled',
         'autoAlertOnWin',
         'autoPauseOnWin',
         'hallName',
+        'hallCity',
+        'hallAddress',
         'contactPhone',
       ];
       const touchesProtected = protectedKeys.some((k) => k in patch);
@@ -1085,8 +1096,15 @@ export default function App() {
       );
       return;
     }
-    const econ = calculateRoundEconomics(stake, selectedCartelaIds.length, settings.deductionPercent);
-    const deduction = econ.houseIncome;
+    const econ = calculateRoundEconomics(
+      stake,
+      selectedCartelaIds.length,
+      settings.deductionPercent,
+      settings.derashRounding ?? 'nearest_10',
+    );
+    // Host prepaid package decreases by the full bet amount (totalPot).
+    // The Percent setting only controls the host's profit vs the winner prize (Derash).
+    const deduction = econ.totalPot;
 
     // Verify signed append-only balance ledger before starting a money round
     const integrity = await verifyLedgerIntegrity(loadLedger(), loadUsers(), loadLedgerAnchor());
@@ -1100,7 +1118,7 @@ export default function App() {
     }
 
     if (deduction > activeUser.balance) {
-      notify('Insufficient balance for house deduction.', 'error');
+      notify('Insufficient package balance for this round total bet.', 'error');
       return;
     }
 
@@ -1139,7 +1157,7 @@ export default function App() {
       -deduction,
       nextBalance,
       `R-${roundNumber}`,
-      `Round #${roundNumber} house fee (${selectedCartelaIds.length} cards × ${stake} ETB @ ${settings.deductionPercent}%)`,
+      `Round #${roundNumber} bet deduction (${selectedCartelaIds.length} cards × ${stake} ETB; host profit @ ${settings.deductionPercent}%)`,
       nextUsers,
     );
 
@@ -1205,6 +1223,68 @@ export default function App() {
     setPreviewShuffling(false);
     setPhase('PRE_GAME');
   }, []);
+
+  const handleShuffleRemaining = useCallback(async () => {
+    if (!activeUser || !canOperateCaller(activeUser.role)) return;
+    if (phase !== 'RUNNING' && phase !== 'PAUSED') return;
+    if (remainingNumbers.length <= 1) {
+      notify('Not enough remaining balls to reshuffle.', 'info');
+      return;
+    }
+
+    const resumePhase: GamePhase = phase;
+    let newRemaining: number[];
+    let newFullOrder: number[];
+    let newNonce: string;
+    let newCommitHash: string;
+    try {
+      const reshuffled = reshuffleRemainingBalls(calledNumbers, remainingNumbers);
+      newRemaining = reshuffled.newRemaining;
+      newFullOrder = reshuffled.newFullOrder;
+      newNonce = generateShuffleNonce();
+      newCommitHash = await computeShuffleCommitHash(newFullOrder, newNonce);
+    } catch {
+      notify('Secure random generator is unavailable in this browser.', 'error');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const auditEvent: RoundAuditEvent = {
+      id: `A-${Date.now()}-reshuffle`,
+      timestamp: nowIso,
+      actor: activeUser.username,
+      action: 'reshuffle',
+      detail: `Reshuffled ${newRemaining.length} uncalled balls (${calledNumbers.length} called preserved) · hash ${newCommitHash.slice(0, 12)}`,
+    };
+
+    setRemainingNumbers(newRemaining);
+    setFullShuffledOrder(newFullOrder);
+    setShuffleNonce(newNonce);
+    setShuffleCommitHash(newCommitHash);
+    setAuditLog((prev) => [...prev, auditEvent]);
+    setIsMidRoundShuffle(true);
+    setPhase('SHUFFLING');
+
+    if (settings.soundEnabled && settings.sfxEnabled) {
+      playShuffleDrum(true, settings.sfxVolume, 2600);
+    }
+
+    if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
+    previewShuffleTimerRef.current = window.setTimeout(() => {
+      setIsMidRoundShuffle(false);
+      setPhase(resumePhase);
+      notify(`Reshuffled ${newRemaining.length} remaining balls.`, 'success');
+    }, 2600);
+  }, [
+    activeUser,
+    phase,
+    remainingNumbers,
+    calledNumbers,
+    settings.soundEnabled,
+    settings.sfxEnabled,
+    settings.sfxVolume,
+    notify,
+  ]);
 
   const handleRequestManualCallNumber = (num: number) => {
     if (!activeUser || !canManualCallBall(activeUser.role, settings.manualCallingEnabled, phase)) {
@@ -1304,25 +1384,46 @@ export default function App() {
     winners: WinnerCheckResult[],
     _payoutMode: 'single' | 'split',
     _payoutPerWinner: number,
+    allowLateOverride = false,
   ) => {
     if (!activeUser || winners.length === 0) return;
     const lastIndex = calledNumbers.length - 1;
-    // Enforce server-free correctness: only accept cards completing on the exact SAME last ball
-    const sameBallWinners = winners.filter(
-      (w) => w.isWinner && (w.winningBallIndex === undefined || w.winningBallIndex === lastIndex),
-    );
+    // Allow manual owner/caller override on late claims; otherwise enforce same last-ball check.
+    const sameBallWinners = allowLateOverride
+      ? winners.filter((w) => w.cardId > 0)
+      : winners.filter(
+          (w) => w.isWinner && (w.winningBallIndex === undefined || w.winningBallIndex === lastIndex),
+        );
     if (sameBallWinners.length === 0) {
       notify('Claim rejected: winning line must complete on the last ball called.', 'error');
       return;
     }
     const primary = sameBallWinners[0];
     const winningCardIds = Array.from(new Set(sameBallWinners.map((w) => w.cardId))).sort((a, b) => a - b);
-    const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
+    const econ = calculateRoundEconomics(
+      stakePerCard,
+      selectedCartelaIds.length,
+      roundDeductionPct,
+      settings.derashRounding ?? 'nearest_10',
+    );
     const split = calculateWinnerPayouts(econ.winnerPayout, winningCardIds.length);
     const nowIso = new Date().toISOString();
 
+    const overrideEvents: RoundAuditEvent[] = allowLateOverride
+      ? [
+          {
+            id: `A-${Date.now()}-override`,
+            timestamp: nowIso,
+            actor: activeUser.username,
+            action: 'late_claim_override',
+            detail: `Host manually approved late claim for card(s) ${winningCardIds.map((id) => `#${id}`).join(', ')}`,
+          },
+        ]
+      : [];
+
     const completedAudit: RoundAuditEvent[] = [
       ...auditLog,
+      ...overrideEvents,
       {
         id: `A-${Date.now()}-done`,
         timestamp: nowIso,
@@ -1330,7 +1431,7 @@ export default function App() {
         action: 'round_completed',
         detail: `Winner(s): ${winningCardIds.map((id) => `#${id}`).join(', ')} · ${split.payoutPerWinner} ETB each${
           split.remainderToHouse > 0 ? ` (+${split.remainderToHouse} house remainder)` : ''
-        }`,
+        }${allowLateOverride ? ' (late claim approved by host)' : ''}`,
       },
     ];
 
@@ -1399,7 +1500,12 @@ export default function App() {
       calledNumbers,
       patternMode,
     );
-    const econ = calculateRoundEconomics(stakePerCard, selectedCartelaIds.length, roundDeductionPct);
+    const econ = calculateRoundEconomics(
+      stakePerCard,
+      selectedCartelaIds.length,
+      roundDeductionPct,
+      settings.derashRounding ?? 'nearest_10',
+    );
     const nowIso = new Date().toISOString();
 
     if (refundAmount > 0) {
@@ -1443,7 +1549,7 @@ export default function App() {
       playerCount: selectedCartelaIds.length,
       totalPot: econ.totalPot,
       deductionPercent: roundDeductionPct,
-      houseIncome: refundAmount > 0 ? 0 : deductedFee,
+      houseIncome: 0,
       winnerPayout: 0,
       winningCardId: 0,
       winningCardIds: [],
@@ -1471,8 +1577,8 @@ export default function App() {
     setRoundNumber((n) => n + 1);
     notify(
       refundAmount > 0
-        ? `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር house fee`
-        : `Round cancelled & logged · No fee refund (${refundNote})`,
+        ? `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር bet credit`
+        : `Round cancelled & logged · No credit refund (${refundNote})`,
       'warning',
     );
   };
@@ -1650,7 +1756,7 @@ export default function App() {
   if (!booted) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0b1120] text-white">
-        <div className="text-sm font-semibold tracking-wide text-slate-300">Loading Happy Bingo...</div>
+        <div className="text-sm font-semibold tracking-wide text-slate-300">Loading Kelal Bingo...</div>
       </div>
     );
   }
@@ -1698,7 +1804,7 @@ export default function App() {
           }
         >
           <AdminGeneratorPage
-            hallName={settings.hallName || 'Happy Bingo'}
+            hallName={settings.hallName || 'Kelal Bingo'}
             currentLogoDataUrl={settings.customLogoDataUrl}
             onApplyLogo={(dataUrl) => handleUpdateSettings({ customLogoDataUrl: dataUrl })}
             issuedPackages={issuedPackages}
@@ -1744,7 +1850,7 @@ export default function App() {
           users={users}
           hallId={hallId}
           contactPhone={settings.contactPhone}
-          hallName={settings.hallName || 'Happy Bingo'}
+          hallName={settings.hallName || 'Kelal Bingo'}
           logoDataUrl={settings.customLogoDataUrl}
           onLogin={handleLogin}
           onCreateAccount={handleCreateAccount}
@@ -1777,11 +1883,11 @@ export default function App() {
           {settings.customLogoDataUrl && (
             <img
               src={settings.customLogoDataUrl}
-              alt={settings.hallName || 'Happy Bingo'}
+              alt={settings.hallName || 'Kelal Bingo'}
               className="h-8 w-8 rounded-lg object-cover shadow-sm"
             />
           )}
-          <span>{settings.hallName || 'Happy Bingo'}</span>
+          <span>{settings.hallName || 'Kelal Bingo'}</span>
         </button>
 
         {/* Zone 2: 4 concise single-line nav links */}
@@ -1923,11 +2029,14 @@ export default function App() {
             calledNumbers={calledNumbers}
             stakePerCard={stakePerCard}
             deductionPercent={roundDeductionPct}
+            derashRounding={settings.derashRounding ?? 'nearest_10'}
             patternMode={patternMode}
             autoPlayEnabled={autoPlayEnabled}
             roundNumber={roundNumber}
             liveWinners={liveWinners}
             nearWinCount={nearWinCount}
+            remainingCount={remainingNumbers.length}
+            isMidRoundShuffle={isMidRoundShuffle}
             onSelectCartelas={() => {
               if (!canChangeCartelasOrStake(activeUser.role, phase)) {
                 notify('Cartelas are locked while a round is active.', 'warning');
@@ -1974,6 +2083,7 @@ export default function App() {
             onOpenSessionStats={() => setSessionStatsOpen(true)}
             onOpenTvDisplay={() => setTvDisplayOpen(true)}
             onPreviewShuffle={handlePreviewShuffle}
+            onShuffleRemaining={handleShuffleRemaining}
             previewShuffling={previewShuffling}
             onCloseShufflePreview={handleCloseShufflePreview}
             lastThreeRoundBallSet={lastThreeRoundBallSet}
@@ -1999,7 +2109,15 @@ export default function App() {
               rounds={rounds}
               canClearRounds={isOwnerRole(activeUser.role)}
               language={settings.language}
-              hallName={settings.hallName || 'Happy Bingo'}
+              hallName={settings.hallName || 'Kelal Bingo'}
+              hallCity={settings.hallCity || ''}
+              hallAddress={settings.hallAddress || ''}
+              contactPhone={settings.contactPhone || ''}
+              deductionPercent={settings.deductionPercent}
+              remainingBalance={activeUser.balance}
+              canEditSettings={isOwnerRole(activeUser.role)}
+              isRoundActive={isRoundActivePhase(phase)}
+              onUpdatePercent={(nextPercent) => handleUpdateSettings({ deductionPercent: nextPercent })}
               onClearRounds={() => {
                 if (!isOwnerRole(activeUser.role)) {
                   notify('Only the hall owner can clear report history.', 'error');
@@ -2089,7 +2207,7 @@ export default function App() {
       {/* Modals */}
       <CartelaPickerModal
         open={pickerOpen}
-        unlockedIds={activeUser.unlockedCartelas}
+        unlockedIds={deck.map((c) => c.id)}
         initialSelected={selectedCartelaIds}
         totalDeckSize={deck.length}
         onClose={() => setPickerOpen(false)}
@@ -2124,6 +2242,7 @@ export default function App() {
         playerCount={selectedCartelaIds.length}
         currentBalance={activeUser.balance}
         deductionPercent={settings.deductionPercent}
+        derashRounding={settings.derashRounding ?? 'nearest_10'}
         defaultPatternMode={settings.defaultPatternMode}
         language={settings.language}
         onOpenPicker={() => {
@@ -2140,11 +2259,14 @@ export default function App() {
         calledNumbers={calledNumbers}
         everCalledNumbers={everCalledNumbers}
         patternMode={patternMode}
-        winnerPayout={Math.max(
-          0,
-          stakePerCard * selectedCartelaIds.length -
-            Math.round((stakePerCard * selectedCartelaIds.length * roundDeductionPct) / 100),
-        )}
+        winnerPayout={
+          calculateRoundEconomics(
+            stakePerCard,
+            selectedCartelaIds.length,
+            roundDeductionPct,
+            settings.derashRounding ?? 'nearest_10',
+          ).winnerPayout
+        }
         liveWinners={liveWinners}
         initialCardId={winnerPresetCardId}
         gameStatusLabel={phase === 'PAUSED' ? t.paused : phase === 'RUNNING' ? t.live : phase}
@@ -2169,7 +2291,7 @@ export default function App() {
           <PrintableCartelasModal
             open={printOpen}
             deck={deck}
-            hallName={settings.hallName || 'Happy Bingo'}
+            hallName={settings.hallName || 'Kelal Bingo'}
             logoDataUrl={settings.customLogoDataUrl}
             onClose={() => setPrintOpen(false)}
           />
@@ -2236,7 +2358,7 @@ export default function App() {
             roomCode={liveRoom?.roomCode ?? null}
             roomBusy={liveRoomBusy}
             roomError={liveRoomError}
-            hallName={settings.hallName || 'Happy Bingo'}
+            hallName={settings.hallName || 'Kelal Bingo'}
             deck={deck}
             selectedCartelaIds={selectedCartelaIds}
             onClose={() => setSpectatorQrOpen(false)}
@@ -2258,7 +2380,7 @@ export default function App() {
         {tvDisplayOpen && (
           <TvHallDisplay
             open={tvDisplayOpen}
-            hallName={settings.hallName || 'Happy Bingo'}
+            hallName={settings.hallName || 'Kelal Bingo'}
             logoDataUrl={settings.customLogoDataUrl}
             phase={phase}
             theme={activeTheme}
@@ -2267,6 +2389,7 @@ export default function App() {
             selectedCount={selectedCartelaIds.length}
             stakePerCard={stakePerCard}
             deductionPercent={roundDeductionPct}
+            derashRounding={settings.derashRounding ?? 'nearest_10'}
             patternMode={patternMode}
             roundNumber={roundNumber}
             liveWinners={liveWinners}

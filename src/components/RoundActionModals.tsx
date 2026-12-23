@@ -86,10 +86,10 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
                 eligible ? 'text-amber-800 dark:text-amber-300' : 'text-red-700 dark:text-red-300'
               }`}
             >
-              {eligible ? 'Fee Refund Eligible' : 'No Fee Refund'}
+              {eligible ? 'Bet Credit Refund Eligible' : 'No Credit Refund'}
             </div>
             <p className="text-[var(--fg)]">
-              House fee refund:{' '}
+              Package balance refund:{' '}
               <strong className="font-mono-num">{refundAmount.toLocaleString()} ብር</strong>.{' '}
               {refundNote} Refund applies only if fewer than 5 balls were called and no card has
               won. The cancellation ({ballsCalled} ball(s) drawn) and reason will always be saved in

@@ -15,17 +15,12 @@ const FROZEN_OFFICIAL_DECK: readonly Cartela[] = (officialDeckData.cards as Cart
 export const OFFICIAL_DECK_COUNT = FROZEN_OFFICIAL_DECK.length;
 
 /**
- * Physically misprinted cards found by rendering & auditing Happy_Bingo_Cartela_print150_d6742f48.pdf.
- * Blocked from play until reprinted. Card #28 remains active while its duplicate #60 is blocked.
+ * No cards are currently blocked because physical cartelas have not been printed yet.
+ * Keep the helper exports so components and deck audits remain intact if printing ever flags a card.
  */
-export const BLOCKED_CARTELA_REASONS: Readonly<Record<number, string>> = {
-  4: 'Misprinted PDF: number 50 appears twice in column G (rows 2 & 5).',
-  37: 'Misprinted PDF: out-of-range number 77 in column O (row 2).',
-  60: 'Misprinted PDF: exact duplicate grid of Card #28.',
-  76: 'Misprinted PDF: out-of-range number 17 in column B (row 2).',
-};
+export const BLOCKED_CARTELA_REASONS: Readonly<Record<number, string>> = {};
 
-export const BLOCKED_CARTELA_IDS: readonly number[] = [4, 37, 60, 76];
+export const BLOCKED_CARTELA_IDS: readonly number[] = [];
 
 export function isCardBlocked(cardId: number): boolean {
   return Object.prototype.hasOwnProperty.call(BLOCKED_CARTELA_REASONS, cardId);
@@ -276,7 +271,7 @@ export function parseCustomDeckJson(rawText: string): { deck: Cartela[]; error?:
 export function serializeDeckJson(deck: Cartela[]): string {
   return JSON.stringify(
     {
-      format: 'HAPPY_BINGO_DECK_V1',
+      format: 'KELAL_BINGO_DECK_V1',
       exportedAt: new Date().toISOString(),
       totalCards: deck.length,
       cards: deck,

@@ -220,22 +220,51 @@ body {
 
 @keyframes tumblerBallDrop {
   0% {
-    transform: translate3d(-34px, -22px, -48px) rotateX(-240deg) rotateY(-140deg) rotateZ(-220deg) scale(0.68);
-    opacity: 0.45;
+    transform: translate3d(0px, -68px, -72px) rotateX(-310deg) rotateY(-120deg) rotateZ(-48deg) scale(0.56);
+    opacity: 0;
+    filter: blur(1.5px) brightness(1.22);
+  }
+  26% {
+    transform: translate3d(0px, -18px, 16px) rotateX(-125deg) rotateY(-28deg) rotateZ(-14deg) scale(0.96);
+    opacity: 1;
+    filter: blur(0px) brightness(1.12);
   }
   48% {
-    transform: translate3d(3px, 4px, 20px) rotateX(22deg) rotateY(14deg) rotateZ(12deg) scale(1.09);
-    opacity: 1;
+    transform: translate3d(0px, 8px, 28px) rotateX(18deg) rotateY(10deg) rotateZ(6deg) scale(1.12, 0.92);
+    filter: brightness(1.06);
   }
-  70% {
-    transform: translate3d(-1px, -5px, 6px) rotateX(-10deg) rotateY(-5deg) rotateZ(-5deg) scale(1.03);
+  65% {
+    transform: translate3d(0px, -9px, 12px) rotateX(-10deg) rotateY(-5deg) rotateZ(-3deg) scale(0.97, 1.05);
   }
-  86% {
-    transform: translate3d(0px, 2px, 0px) rotateX(4deg) rotateY(0deg) rotateZ(2deg) scale(0.985);
+  80% {
+    transform: translate3d(0px, 3px, 4px) rotateX(4deg) rotateY(2deg) rotateZ(1deg) scale(1.02, 0.98);
+  }
+  92% {
+    transform: translate3d(0px, -1px, 0px) rotateX(-1deg) rotateY(0deg) rotateZ(0deg) scale(0.995, 1.005);
   }
   100% {
     transform: translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
     opacity: 1;
+    filter: blur(0px) brightness(1);
+  }
+}
+
+@keyframes ballDropShadowPulse {
+  0% {
+    transform: scaleX(0.35);
+    opacity: 0.1;
+  }
+  48% {
+    transform: scaleX(1.18);
+    opacity: 0.65;
+  }
+  65% {
+    transform: scaleX(0.84);
+    opacity: 0.38;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.5;
   }
 }
 
@@ -287,15 +316,19 @@ body {
 }
 
 .animate-tumbler-spin {
-  animation: tumblerOrbSpin 0.46s cubic-bezier(0.35, 0.08, 0.35, 1) forwards;
+  animation: tumblerOrbSpin 0.44s cubic-bezier(0.32, 0.08, 0.32, 1) forwards;
   transform-style: preserve-3d;
   will-change: transform;
 }
 
 .animate-tumbler-drop {
-  animation: tumblerBallDrop 0.62s cubic-bezier(0.18, 0.89, 0.32, 1.15) forwards;
+  animation: tumblerBallDrop 0.74s cubic-bezier(0.22, 0.9, 0.32, 1.04) forwards;
   transform-style: preserve-3d;
-  will-change: transform;
+  will-change: transform, opacity, filter;
+}
+
+.animate-drop-shadow {
+  animation: ballDropShadowPulse 0.74s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
 }
 
 .animate-recent-roll {
@@ -397,11 +430,17 @@ body {
   background: rgba(148, 163, 184, 0.55);
 }
 
-/* Clean print layout for Happy Bingo Cartela Deck */
+/* Clean print layout for Kelal Bingo Cartela Deck, Daily Close Reports, and Uploaded Sheets */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 8mm;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
   }
 
   body * {
@@ -409,7 +448,11 @@ body {
   }
 
   #printable-cartela-area,
-  #printable-cartela-area * {
+  #printable-cartela-area *,
+  #printable-daily-close,
+  #printable-daily-close *,
+  #printable-cartela-media,
+  #printable-cartela-media * {
     visibility: visible !important;
   }
 
@@ -417,13 +460,63 @@ body {
     position: fixed !important;
     inset: 0 !important;
     background: #ffffff !important;
+    color: #0f172a !important;
     padding: 0 !important;
     overflow: visible !important;
     display: block !important;
   }
 
-  .no-print {
+  #printable-daily-close {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-raised: #f8fafc;
+    --fg: #0f172a;
+    --fg-muted: #475569;
+    --border: rgba(15, 23, 42, 0.18);
+  }
+
+  #printable-daily-close th,
+  #printable-daily-close td,
+  #printable-daily-close h1,
+  #printable-daily-close h2,
+  #printable-daily-close p,
+  #printable-daily-close span,
+  #printable-daily-close div {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-cartela-media {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body:has(#printable-cartela-area) #printable-daily-close,
+  body:has(#printable-cartela-media) #printable-daily-close {
     display: none !important;
+  }
+
+  .no-print,
+  .print\:hidden {
+    display: none !important;
+    visibility: hidden !important;
   }
 
   .print-card-page {
