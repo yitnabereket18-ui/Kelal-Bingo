@@ -184,6 +184,25 @@ export function checkCartelaWinner(
     ],
   });
 
+  const corners: Array<[number, number]> = [
+    [0, 0],
+    [0, 4],
+    [4, 0],
+    [4, 4],
+  ];
+
+  const checkFixedPattern = (name: string, cells: Array<[number, number]>): WinnerCheckResult => {
+    const missing = cells.filter(([r, c]) => !isMarked(r, c)).length;
+    return {
+      cardId: card.id,
+      isWinner: missing === 0,
+      patternName: missing === 0 ? name : null,
+      winningCells: missing === 0 ? cells : [],
+      matchedCount,
+      missingForClosestLine: missing,
+    };
+  };
+
   if (patternMode === 'full_house') {
     const allCells: Array<[number, number]> = [];
     for (let r = 0; r < 5; r++) {
@@ -199,6 +218,86 @@ export function checkCartelaWinner(
       winningCells: missing === 0 ? allCells : [],
       matchedCount,
       missingForClosestLine: missing,
+    };
+  }
+
+  if (patternMode === 'four_corners') {
+    return checkFixedPattern('Four Corners', corners);
+  }
+
+  if (patternMode === 'x_pattern') {
+    const xCells: Array<[number, number]> = [
+      [0, 0],
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+      [0, 4],
+      [1, 3],
+      [3, 1],
+      [4, 0],
+    ];
+    return checkFixedPattern('X Pattern', xCells);
+  }
+
+  if (patternMode === 't_pattern') {
+    const tCells: Array<[number, number]> = [
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 4],
+      [1, 2],
+      [2, 2],
+      [3, 2],
+      [4, 2],
+    ];
+    return checkFixedPattern('T Pattern', tCells);
+  }
+
+  if (patternMode === 'plus_pattern') {
+    const plusCells: Array<[number, number]> = [
+      [2, 0],
+      [2, 1],
+      [2, 2],
+      [2, 3],
+      [2, 4],
+      [0, 2],
+      [1, 2],
+      [3, 2],
+      [4, 2],
+    ];
+    return checkFixedPattern('Cross (+) Pattern', plusCells);
+  }
+
+  if (patternMode === 'two_lines') {
+    const missingByLine = lines.map((line) => ({
+      line,
+      missing: line.cells.filter(([r, c]) => !isMarked(r, c)).length,
+    }));
+    const completed = missingByLine.filter((x) => x.missing === 0);
+    if (completed.length >= 2) {
+      const uniqueCells = new Map<string, [number, number]>();
+      for (const cell of completed[0].line.cells) uniqueCells.set(`${cell[0]}-${cell[1]}`, cell);
+      for (const cell of completed[1].line.cells) uniqueCells.set(`${cell[0]}-${cell[1]}`, cell);
+      return {
+        cardId: card.id,
+        isWinner: true,
+        patternName: `Two Lines (${completed[0].line.name} + ${completed[1].line.name})`,
+        winningCells: Array.from(uniqueCells.values()),
+        matchedCount,
+        missingForClosestLine: 0,
+      };
+    }
+    const sortedMissing = [...missingByLine].sort((a, b) => a.missing - b.missing);
+    const closestTwo = (sortedMissing[0]?.missing ?? 5) + (sortedMissing[1]?.missing ?? 5);
+    return {
+      cardId: card.id,
+      isWinner: false,
+      patternName: null,
+      winningCells: [],
+      matchedCount,
+      missingForClosestLine: closestTwo,
     };
   }
 
@@ -219,12 +318,6 @@ export function checkCartelaWinner(
   }
 
   if (patternMode === 'line_or_corners') {
-    const corners: Array<[number, number]> = [
-      [0, 0],
-      [0, 4],
-      [4, 0],
-      [4, 4],
-    ];
     const missingCorners = corners.filter(([r, c]) => !isMarked(r, c)).length;
     if (missingCorners < closest) closest = missingCorners;
     if (missingCorners === 0) {

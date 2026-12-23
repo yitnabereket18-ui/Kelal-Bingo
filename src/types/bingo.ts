@@ -1,6 +1,14 @@
 export type BingoLetter = 'B' | 'I' | 'N' | 'G' | 'O';
 
-export type WinPatternMode = 'any_line' | 'line_or_corners' | 'full_house';
+export type WinPatternMode =
+  | 'any_line'
+  | 'two_lines'
+  | 'four_corners'
+  | 'x_pattern'
+  | 't_pattern'
+  | 'plus_pattern'
+  | 'line_or_corners'
+  | 'full_house';
 
 export type GamePhase = 'PRE_GAME' | 'SHUFFLING' | 'RUNNING' | 'PAUSED' | 'WINNER_SHOWN';
 

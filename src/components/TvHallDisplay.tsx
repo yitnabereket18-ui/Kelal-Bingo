@@ -231,7 +231,7 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
         <div className="flex flex-col items-center justify-center gap-5 rounded-3xl border border-white/12 bg-slate-950/72 p-6 backdrop-blur-md lg:w-[360px] xl:w-[410px] shrink-0">
           {phase === 'SHUFFLING' ? (
             <div className="flex flex-col items-center gap-3">
-              <LotteryDrum3D active size={260} remainingCount={remainingCount > 0 ? remainingCount : 75} />
+              <LotteryDrum3D active size={340} remainingCount={remainingCount > 0 ? remainingCount : 75} />
               <div className="text-2xl font-black tracking-[0.2em] text-amber-300">
                 {calledNumbers.length > 0 ? 'RESHUFFLING' : 'SHUFFLING'}
               </div>

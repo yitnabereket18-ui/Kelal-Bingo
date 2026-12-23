@@ -718,7 +718,19 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   </button>
                 </div>
 
-                <div className={`grid gap-1.5 ${onShuffleRemaining && (phase === 'RUNNING' || phase === 'PAUSED') && uncalledCount > 1 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div
+                  className={`grid gap-1.5 ${
+                    (onShuffleRemaining && (phase === 'RUNNING' || phase === 'PAUSED') && uncalledCount > 1 ? 1 : 0) +
+                      (canUndoLastBall && onUndoLastBall ? 1 : 0) ===
+                    2
+                      ? 'grid-cols-4'
+                      : (onShuffleRemaining && (phase === 'RUNNING' || phase === 'PAUSED') && uncalledCount > 1 ? 1 : 0) +
+                            (canUndoLastBall && onUndoLastBall ? 1 : 0) ===
+                          1
+                        ? 'grid-cols-3'
+                        : 'grid-cols-2'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={onViewCartelas}
@@ -760,7 +772,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                       <span className="truncate">{t.shuffle}</span>
                     </button>
                   )}
-                  {canUndoLastBall && onUndoLastBall ? (
+                  {canUndoLastBall && onUndoLastBall && (
                     <button
                       type="button"
                       onClick={onUndoLastBall}
@@ -768,18 +780,6 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                     >
                       <RotateCcw className="h-4 w-4 shrink-0" />
                       <span className="truncate">{t.undo}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!canOperate}
-                      onClick={onNewRound}
-                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs xl:text-sm font-semibold cursor-pointer disabled:opacity-40 ${
-                        isDark ? 'border-white/12 bg-white/5 hover:bg-red-500/20 hover:text-red-200' : 'border-slate-200 bg-white hover:bg-red-50 hover:text-red-700'
-                      }`}
-                    >
-                      <RotateCcw className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{t.cancelRound}</span>
                     </button>
                   )}
                 </div>
@@ -899,16 +899,16 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
             }
           }}
         >
-          <div className="flex flex-col items-center gap-4 px-4">
+          <div className="flex flex-col items-center gap-5 px-4">
             <LotteryDrum3D
               active={phase === 'SHUFFLING'}
-              size={280}
+              size={380}
               remainingCount={isMidRoundShuffle ? uncalledCount : 75}
             />
 
             <div className="text-center">
-              <div className="inline-flex items-center gap-2 text-2xl sm:text-3xl font-black tracking-[0.18em] text-white drop-shadow">
-                <Shuffle className="h-6 w-6 text-amber-400" />
+              <div className="inline-flex items-center gap-2.5 text-3xl sm:text-4xl font-black tracking-[0.2em] text-white drop-shadow-lg">
+                <Shuffle className="h-7 w-7 text-amber-400 animate-spin" />
                 {isMidRoundShuffle ? 'RESHUFFLING' : 'SHUFFLING'}
               </div>
               <div className="mt-1 text-sm font-semibold text-amber-200">

@@ -77,7 +77,7 @@ function createBalls(targetCount = 30): SimBall[] {
  */
 export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
   active = true,
-  size = 270,
+  size = 380,
   remainingCount = 75,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -90,22 +90,23 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = size;
-    const height = size + 38; // extra space for brass stand, chute & floor shadow
+    const padX = 34; // room for spinning brass crank handle on the right
+    const width = size + padX * 2;
+    const height = size + 56; // extra space for brass pedestal, exit chute & floor glow
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const cx = width / 2;
-    const cy = size / 2 + 2;
+    const cy = size / 2 + 4;
     const sphereR = size * 0.43;
-    const balls = createBalls(Math.min(30, Math.max(4, remainingCount)));
-    const sparks = Array.from({ length: 18 }, () => ({
-      x: (Math.random() - 0.5) * 0.65,
-      y: Math.random() * 1.4 - 0.5,
-      speed: 0.025 + Math.random() * 0.035,
-      alpha: 0.2 + Math.random() * 0.55,
-      r: 1.4 + Math.random() * 2.2,
+    const balls = createBalls(Math.min(32, Math.max(4, remainingCount)));
+    const sparks = Array.from({ length: 28 }, () => ({
+      x: (Math.random() - 0.5) * 0.72,
+      y: Math.random() * 1.5 - 0.55,
+      speed: 0.03 + Math.random() * 0.045,
+      alpha: 0.25 + Math.random() * 0.6,
+      r: 1.5 + Math.random() * 2.6,
     }));
     const startTime = performance.now();
     let angle = 0;
@@ -293,52 +294,90 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
       lastTime = now;
       const elapsedSec = (now - startTime) / 1000;
       // Smooth mechanical ramp-up then full vigorous tumbling swirl
-      const ramp = Math.min(1, 0.45 + elapsedSec * 1.45);
-      const power = 0.92 + Math.sin(elapsedSec * 5.2) * 0.14;
+      const ramp = Math.min(1, 0.5 + elapsedSec * 1.6);
+      const power = 1.05 + Math.sin(elapsedSec * 5.8) * 0.16;
       const effectivePower = ramp * power;
 
       if (!prefersReduced) {
-        angle += (0.068 * ramp) * Math.min(dt, 2);
+        angle += 0.088 * ramp * Math.min(dt, 2);
         stepPhysics(dt, effectivePower);
       }
 
       ctx.clearRect(0, 0, width, height);
 
+      // Subtle machine vibration micro-shake while vigorously spinning
+      const shakeX = prefersReduced ? 0 : Math.sin(elapsedSec * 42) * 1.2 * ramp;
+      const shakeY = prefersReduced ? 0 : Math.cos(elapsedSec * 37) * 0.9 * ramp;
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+
+      // 0. Radiant golden studio aura behind the glass drum
+      const haloGrad = ctx.createRadialGradient(cx, cy, sphereR * 0.45, cx, cy, sphereR * 1.28);
+      haloGrad.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+      haloGrad.addColorStop(0.65, 'rgba(217, 119, 6, 0.10)');
+      haloGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, sphereR * 1.28, 0, Math.PI * 2);
+      ctx.fill();
+
       // 1. Floor ambient drop shadow under drum stand
-      const shadowGrad = ctx.createRadialGradient(cx, height - 10, 6, cx, height - 10, sphereR * 0.85);
-      shadowGrad.addColorStop(0, 'rgba(245, 158, 11, 0.34)');
-      shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.48)');
+      const shadowGrad = ctx.createRadialGradient(cx, height - 14, 8, cx, height - 14, sphereR * 0.95);
+      shadowGrad.addColorStop(0, 'rgba(245, 158, 11, 0.42)');
+      shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.56)');
       shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = shadowGrad;
       ctx.beginPath();
-      ctx.ellipse(cx, height - 10, sphereR * 0.82, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, height - 14, sphereR * 0.92, 13, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Brushed gold pedestal stand + air nozzle at bottom
-      const standGrad = ctx.createLinearGradient(cx - 42, cy + sphereR - 4, cx + 42, height - 10);
-      standGrad.addColorStop(0, '#b45309');
-      standGrad.addColorStop(0.5, '#fbbf24');
+      // 2. Brushed gold pedestal stand + blower housing at bottom
+      const standGrad = ctx.createLinearGradient(cx - 56, cy + sphereR - 6, cx + 56, height - 14);
+      standGrad.addColorStop(0, '#92400e');
+      standGrad.addColorStop(0.35, '#fbbf24');
+      standGrad.addColorStop(0.65, '#f59e0b');
       standGrad.addColorStop(1, '#78350f');
       ctx.fillStyle = standGrad;
       ctx.beginPath();
-      ctx.moveTo(cx - 22, cy + sphereR - 6);
-      ctx.lineTo(cx + 22, cy + sphereR - 6);
-      ctx.lineTo(cx + 50, height - 10);
-      ctx.lineTo(cx - 50, height - 10);
+      ctx.moveTo(cx - 28, cy + sphereR - 8);
+      ctx.lineTo(cx + 28, cy + sphereR - 8);
+      ctx.lineTo(cx + 66, height - 14);
+      ctx.lineTo(cx - 66, height - 14);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Left/right spinning brass axle supports
-      const postGrad = ctx.createLinearGradient(cx - sphereR - 12, cy, cx - sphereR, cy);
+      // Left/right spinning brass axle supports + crank arm on right
+      const postGrad = ctx.createLinearGradient(cx - sphereR - 14, cy, cx - sphereR, cy);
       postGrad.addColorStop(0, '#78350f');
       postGrad.addColorStop(0.5, '#fcd34d');
       postGrad.addColorStop(1, '#92400e');
       ctx.fillStyle = postGrad;
-      ctx.fillRect(cx - sphereR - 11, cy - 10, 10, 20);
-      ctx.fillRect(cx + sphereR + 1, cy - 10, 10, 20);
+      ctx.fillRect(cx - sphereR - 14, cy - 12, 12, 24);
+      ctx.fillRect(cx + sphereR + 2, cy - 12, 12, 24);
+
+      // Rotating brass hand-crank on right axle
+      const crankX = cx + sphereR + 14;
+      const crankArmLen = 28;
+      const crankTipX = crankX + Math.cos(angle * 1.15) * 8;
+      const crankTipY = cy + Math.sin(angle * 1.15) * crankArmLen;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(crankX, cy);
+      ctx.lineTo(crankTipX, crankTipY);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(crankTipX, crankTipY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(crankTipX, crankTipY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
 
       // 3. Dark glass chamber backdrop
       const bgGrad = ctx.createRadialGradient(
@@ -395,6 +434,22 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
 
         ctx.save();
         ctx.globalAlpha = depthFade;
+
+        // Subtle motion-blur velocity trail behind fast tumbling balls
+        const speed = Math.hypot(b.vx, b.vy);
+        if (speed > 0.045 && !prefersReduced) {
+          const trailX = p.sx - b.vx * sphereR * 1.4;
+          const trailY = p.sy - b.vy * sphereR * 1.4;
+          ctx.strokeStyle = b.colorMid;
+          ctx.globalAlpha = depthFade * Math.min(0.28, speed * 2.2);
+          ctx.lineWidth = pr * 1.1;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(trailX, trailY);
+          ctx.lineTo(p.sx, p.sy);
+          ctx.stroke();
+          ctx.globalAlpha = depthFade;
+        }
 
         // 3D sphere shading
         const g = ctx.createRadialGradient(
@@ -479,12 +534,27 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
       ctx.stroke();
 
       // Subtle inner crescent highlight
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cx, cy, sphereR - 11, Math.PI * 1.12, Math.PI * 1.44);
+      ctx.arc(cx, cy, sphereR - 12, Math.PI * 1.1, Math.PI * 1.46);
       ctx.stroke();
+
+      // Front brass exit chute hopper plate at the bottom rim
+      const chuteGrad = ctx.createLinearGradient(cx - 24, cy + sphereR - 16, cx + 24, cy + sphereR + 12);
+      chuteGrad.addColorStop(0, '#92400e');
+      chuteGrad.addColorStop(0.5, '#fde68a');
+      chuteGrad.addColorStop(1, '#78350f');
+      ctx.fillStyle = chuteGrad;
+      ctx.beginPath();
+      ctx.roundRect(cx - 22, cy + sphereR - 12, 44, 18, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.restore(); // end vibration translate
 
       rafId = window.requestAnimationFrame(drawFrame);
     };
@@ -498,8 +568,8 @@ export const LotteryDrum3D: React.FC<LotteryDrum3DProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: size, height: size + 38 }}
-      className="block drop-shadow-[0_22px_50px_rgba(245,158,11,0.44)]"
+      style={{ width: size + 68, height: size + 56, maxWidth: '94vw', maxHeight: '62vh', objectFit: 'contain' }}
+      className="block drop-shadow-[0_28px_65px_rgba(245,158,11,0.5)]"
       aria-label={`3D Lottery drum shuffling ${remainingCount} balls`}
     />
   );

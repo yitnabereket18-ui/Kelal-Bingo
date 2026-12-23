@@ -31,8 +31,21 @@ const STORE_NAME = 'voice_clips';
 let audioCtx: AudioContext | null = null;
 let currentClipAudio: HTMLAudioElement | null = null;
 let currentShuffleAudio: HTMLAudioElement | null = null;
+let activeVoiceToken = 0;
 const voiceClipCache = new Map<string, HTMLAudioElement>();
 const ARADAA_MISSING_BALLS = new Set(['N38', 'G57']);
+
+type ClipPlayResult = 'played' | 'aborted' | 'failed';
+
+function isAmharicPack(pack: VoicePackId): boolean {
+  return isRecordedVoicePack(pack) || pack === 'custom_clips';
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name;
+  return name === 'AbortError';
+}
 
 // Ambience engine nodes
 let ambienceGain: GainNode | null = null;
@@ -212,7 +225,7 @@ function stopCurrentClip() {
   }
 }
 
-export function stopAllVoice() {
+function stopCurrentVoiceForToken() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -220,8 +233,20 @@ export function stopAllVoice() {
   setVoiceActive(false);
 }
 
-async function tryPlayBlob(blob: Blob, volume: number): Promise<boolean> {
-  stopAllVoice();
+export function stopAllVoice() {
+  activeVoiceToken += 1;
+  stopCurrentVoiceForToken();
+}
+
+function beginVoiceTurn(): number {
+  activeVoiceToken += 1;
+  stopCurrentVoiceForToken();
+  return activeVoiceToken;
+}
+
+async function tryPlayBlob(blob: Blob, volume: number, token: number): Promise<ClipPlayResult> {
+  if (token !== activeVoiceToken) return 'aborted';
+  stopCurrentVoiceForToken();
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   audio.volume = Math.max(0, Math.min(1, volume));
@@ -237,31 +262,50 @@ async function tryPlayBlob(blob: Blob, volume: number): Promise<boolean> {
   audio.onerror = finish;
   try {
     await audio.play();
+    if (token !== activeVoiceToken) {
+      finish();
+      return 'aborted';
+    }
     setVoiceActive(true, 10000);
-    return true;
-  } catch {
+    return 'played';
+  } catch (err) {
     finish();
-    return false;
+    if (token !== activeVoiceToken || isAbortError(err)) return 'aborted';
+    return 'failed';
   }
 }
 
-async function tryPlayCustomClip(key: string, volume: number): Promise<boolean> {
+async function tryPlayCustomClip(key: string, volume: number, token: number): Promise<ClipPlayResult> {
   const blob = await getCustomClip(key);
-  if (!blob) return false;
-  return tryPlayBlob(blob, volume);
+  if (token !== activeVoiceToken) return 'aborted';
+  if (!blob) return 'failed';
+  return tryPlayBlob(blob, volume, token);
 }
 
-/** Resolve fallback pack/url when a specific recorded pack omits an optional clip */
+/** Resolve fallback pack/url order so Amharic packs stay in Amharic recorded MP3s */
 function getCandidateClipUrls(packId: RecordedVoicePackId, normKey: string): string[] {
-  if (packId === 'aradaa') {
-    if (ARADAA_MISSING_BALLS.has(normKey) || normKey === 'WIN' || normKey === 'NOWIN' || normKey === 'UNREG') {
-      return [getVoiceClipUrl('arada_formal', normKey)];
+  const fallbackOrder: RecordedVoicePackId[] =
+    packId === 'aradaa'
+      ? ['arada_formal', 'bereket', 'nigus']
+      : packId === 'nigus'
+        ? ['bereket', 'arada_formal']
+        : packId === 'bereket'
+          ? ['arada_formal', 'nigus']
+          : ['bereket', 'nigus'];
+
+  const urls: string[] = [];
+  if (!(packId === 'aradaa' && (ARADAA_MISSING_BALLS.has(normKey) || normKey === 'WIN' || normKey === 'NOWIN' || normKey === 'UNREG'))) {
+    if (!(packId === 'nigus' && (normKey === 'WIN' || normKey === 'NOWIN'))) {
+      urls.push(getVoiceClipUrl(packId, normKey));
     }
   }
-  if (packId === 'nigus' && (normKey === 'WIN' || normKey === 'NOWIN')) {
-    return [getVoiceClipUrl('bereket', normKey), getVoiceClipUrl('arada_formal', normKey)];
+  for (const fb of fallbackOrder) {
+    if (fb === 'nigus' && (normKey === 'WIN' || normKey === 'NOWIN')) continue;
+    if (fb === 'aradaa' && (ARADAA_MISSING_BALLS.has(normKey) || normKey === 'WIN' || normKey === 'NOWIN' || normKey === 'UNREG')) continue;
+    const candidate = getVoiceClipUrl(fb, normKey);
+    if (!urls.includes(candidate)) urls.push(candidate);
   }
-  return [getVoiceClipUrl(packId, normKey)];
+  return urls;
 }
 
 /** Play a real sliced & loudness-normalized MP3 clip from one of the 4 bundled voice packs */
@@ -269,13 +313,16 @@ async function tryPlayRecordedClip(
   packId: RecordedVoicePackId,
   key: string,
   volume: number,
-): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+  token: number,
+): Promise<ClipPlayResult> {
+  if (typeof window === 'undefined') return 'failed';
+  if (token !== activeVoiceToken) return 'aborted';
   const norm = key.toUpperCase();
   const candidates = getCandidateClipUrls(packId, norm);
   for (const url of candidates) {
+    if (token !== activeVoiceToken) return 'aborted';
     try {
-      stopAllVoice();
+      stopCurrentVoiceForToken();
       let audio = voiceClipCache.get(url);
       if (!audio) {
         audio = new Audio(url);
@@ -298,13 +345,28 @@ async function tryPlayRecordedClip(
       audio.volume = Math.max(0, Math.min(1, volume));
       currentClipAudio = audio;
       await audio.play();
+      if (token !== activeVoiceToken) {
+        if (currentClipAudio === audio) {
+          try {
+            audio.pause();
+            audio.currentTime = 0;
+          } catch {
+            // ignore
+          }
+          currentClipAudio = null;
+        }
+        return 'aborted';
+      }
       setVoiceActive(true, 6000);
-      return true;
-    } catch {
+      return 'played';
+    } catch (err) {
+      if (token !== activeVoiceToken || isAbortError(err)) {
+        return 'aborted';
+      }
       setVoiceActive(false);
     }
   }
-  return false;
+  return 'failed';
 }
 
 /** Pre-warm key voice clips and the real drum shuffle SFX for instant zero-latency playback */
@@ -377,11 +439,14 @@ async function tryPlayAiTts(params: {
   voice?: 'Kore' | 'Charon' | 'Puck' | 'Fenrir';
   style: string;
   volume: number;
-}): Promise<boolean> {
+  token: number;
+}): Promise<ClipPlayResult> {
+  if (params.token !== activeVoiceToken) return 'aborted';
   // 1. Check permanent offline IndexedDB cache first
   const cached = await getCustomClip(params.cacheKey);
+  if (params.token !== activeVoiceToken) return 'aborted';
   if (cached) {
-    return tryPlayBlob(cached, params.volume);
+    return tryPlayBlob(cached, params.volume, params.token);
   }
   // 2. Fetch from server-side /api/tts if online
   try {
@@ -396,13 +461,17 @@ async function tryPlayAiTts(params: {
         style: params.style,
       }),
     });
-    if (!res.ok) return false;
+    if (params.token !== activeVoiceToken) return 'aborted';
+    if (!res.ok) return 'failed';
     const blob = await res.blob();
-    if (!blob || blob.size < 200) return false;
+    if (params.token !== activeVoiceToken) return 'aborted';
+    if (!blob || blob.size < 200) return 'failed';
     await saveCustomClip(params.cacheKey, blob);
-    return tryPlayBlob(blob, params.volume);
+    if (params.token !== activeVoiceToken) return 'aborted';
+    return tryPlayBlob(blob, params.volume, params.token);
   } catch {
-    return false;
+    if (params.token !== activeVoiceToken) return 'aborted';
+    return 'failed';
   }
 }
 
@@ -521,15 +590,46 @@ export function playTone(
   }
 }
 
-/** Play the REAL recorded mechanical bingo drum shuffle SFX (with Web Audio fallback) */
-export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 2600) {
+let currentShuffleStopTimer: number | null = null;
+let currentShuffleStopFns: Array<() => void> = [];
+
+function stopShuffleAudio() {
+  if (currentShuffleStopTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(currentShuffleStopTimer);
+    currentShuffleStopTimer = null;
+  }
+  if (currentShuffleAudio) {
+    try {
+      currentShuffleAudio.pause();
+      currentShuffleAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    currentShuffleAudio = null;
+  }
+  for (const fn of currentShuffleStopFns) {
+    try {
+      fn();
+    } catch {
+      // ignore
+    }
+  }
+  currentShuffleStopFns = [];
+}
+
+/**
+ * Play the REAL recorded mechanical bingo drum shuffle SFX layered with realistic
+ * synchronized plastic/wooden ball clatter, subtle blower air whoosh, and brass settle clink.
+ */
+export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 2800) {
   if (!enabled || volume <= 0.005) return;
+  stopShuffleAudio();
+
+  const safeVol = Math.max(0, Math.min(1, volume));
+  let mp3Started = false;
+
   if (typeof window !== 'undefined') {
     try {
-      if (currentShuffleAudio) {
-        currentShuffleAudio.pause();
-        currentShuffleAudio.currentTime = 0;
-      }
       let audio = voiceClipCache.get(DRUM_SHUFFLE_SFX_URL);
       if (!audio) {
         audio = new Audio(DRUM_SHUFFLE_SFX_URL);
@@ -537,14 +637,18 @@ export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 2
         voiceClipCache.set(DRUM_SHUFFLE_SFX_URL, audio);
       }
       audio.currentTime = 0;
-      audio.volume = Math.max(0, Math.min(1, volume));
+      audio.volume = safeVol;
       currentShuffleAudio = audio;
+      mp3Started = true;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => playSynthShuffleFallback(volume, durationMs));
+        playPromise.catch(() => {
+          // If MP3 couldn't play, boost synth layer volume naturally
+          playSynthShuffleLayers(safeVol, durationMs, true);
+        });
       }
-      if (durationMs > 0 && durationMs < 3600) {
-        window.setTimeout(() => {
+      if (durationMs > 0) {
+        currentShuffleStopTimer = window.setTimeout(() => {
           if (currentShuffleAudio === audio && !audio.paused) {
             try {
               audio.pause();
@@ -553,88 +657,157 @@ export function playShuffleDrum(enabled: boolean, volume: number, durationMs = 2
               // ignore
             }
           }
+          currentShuffleStopTimer = null;
         }, durationMs);
       }
-      return;
     } catch {
-      // fall through to Web Audio synthesis
+      mp3Started = false;
     }
   }
-  playSynthShuffleFallback(volume, durationMs);
+
+  // Always layer crisp physical ball clatter & brass settle clink (subtle when MP3 plays, full if fallback)
+  playSynthShuffleLayers(safeVol, durationMs, !mp3Started);
 }
 
-/** Lightweight fallback tumbler clack synthesis if the MP3 asset cannot play */
-function playSynthShuffleFallback(volume: number, durationMs = 1750) {
+/** Layered physical bingo cage tumbler sound: air blower whoosh + bouncing plastic balls + tray settle */
+function playSynthShuffleLayers(volume: number, durationMs = 2800, isSoloFallback = false) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  const scale = Math.max(0.01, Math.min(1, volume));
-  const totalSec = durationMs / 1000;
+  const scale = Math.max(0.01, Math.min(1, volume)) * (isSoloFallback ? 1.0 : 0.62);
+  const totalSec = Math.max(0.9, durationMs / 1000);
 
-  // Create short noise burst buffer for crisp ceramic/plastic ball clicks
-  const bufSize = Math.floor(ctx.sampleRate * 0.04);
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.linearRampToValueAtTime(1, now + 0.08);
+  master.gain.setValueAtTime(1, Math.max(now + 0.12, now + totalSec - 0.14));
+  master.gain.exponentialRampToValueAtTime(0.0001, now + totalSec + 0.18);
+  master.connect(ctx.destination);
+  currentShuffleStopFns.push(() => {
+    try {
+      master.disconnect();
+    } catch {
+      // ignore
+    }
+  });
+
+  // 1. Soft air-blower / turning wire cage swoosh bed
+  const airLen = Math.floor(ctx.sampleRate * totalSec);
+  const airBuf = ctx.createBuffer(1, airLen, ctx.sampleRate);
+  const airData = airBuf.getChannelData(0);
+  let lastOut = 0;
+  for (let i = 0; i < airLen; i++) {
+    const white = Math.random() * 2 - 1;
+    // Slight warm filtered noise modulated like a spinning fan drum
+    lastOut = (lastOut + 0.06 * white) / 1.06;
+    airData[i] = lastOut * 2.1;
+  }
+  const airSrc = ctx.createBufferSource();
+  airSrc.buffer = airBuf;
+  const airFilter = ctx.createBiquadFilter();
+  airFilter.type = 'bandpass';
+  airFilter.frequency.setValueAtTime(260, now);
+  airFilter.frequency.linearRampToValueAtTime(620, now + totalSec * 0.45);
+  airFilter.frequency.linearRampToValueAtTime(340, now + totalSec);
+  airFilter.Q.value = 0.85;
+  const airGain = ctx.createGain();
+  airGain.gain.setValueAtTime(0.11 * scale, now);
+  airSrc.connect(airFilter);
+  airFilter.connect(airGain);
+  airGain.connect(master);
+  airSrc.start(now);
+  airSrc.stop(now + totalSec + 0.02);
+
+  // 2. Crisp short impact noise buffer for ceramic/plastic bingo balls colliding
+  const bufSize = Math.floor(ctx.sampleRate * 0.036);
   const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
   const data = noiseBuf.getChannelData(0);
   for (let i = 0; i < bufSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.28));
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.24));
   }
 
-  // Schedule accelerating/decelerating ball collisions
-  let t = 0.02;
-  let step = 0.09;
-  while (t < totalSec - 0.12) {
+  // Schedule realistic tumbling acceleration → rapid peak → natural slowing down
+  let t = 0.03;
+  while (t < totalSec - 0.14) {
     const progress = t / totalSec;
-    // Speed up in the middle, slow down at the end as the drawn ball drops
-    const density = progress < 0.7 ? 0.055 + Math.random() * 0.05 : 0.09 + (progress - 0.7) * 0.28;
-    step = density;
+    const step =
+      progress < 0.22
+        ? 0.075 - progress * 0.14 + Math.random() * 0.025
+        : progress < 0.76
+          ? 0.034 + Math.random() * 0.038
+          : 0.06 + (progress - 0.76) * 0.32 + Math.random() * 0.025;
 
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1400 + Math.random() * 1900;
-    filter.Q.value = 3.2;
+    filter.frequency.value = 1550 + Math.random() * 2100;
+    filter.Q.value = 3.8;
 
     const g = ctx.createGain();
-    const clickVol = (0.14 + Math.random() * 0.16) * scale * (1 - progress * 0.25);
+    const peakEnvelope = progress < 0.75 ? 1 : Math.max(0.45, 1 - (progress - 0.75) * 1.4);
+    const clickVol = (0.14 + Math.random() * 0.16) * scale * peakEnvelope;
     g.gain.setValueAtTime(clickVol, now + t);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.038);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.032);
 
     src.connect(filter);
     filter.connect(g);
-    g.connect(ctx.destination);
+    g.connect(master);
     src.start(now + t);
 
-    // Subtle hollow wooden/plastic knock resonance
-    if (Math.random() > 0.45) {
+    // Hollow phenolic ball knock resonance
+    if (Math.random() > 0.35) {
       const osc = ctx.createOscillator();
       const og = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(520 + Math.random() * 380, now + t);
-      osc.frequency.exponentialRampToValueAtTime(280 + Math.random() * 140, now + t + 0.03);
-      og.gain.setValueAtTime(0.06 * scale, now + t);
+      const baseF = 480 + Math.random() * 520;
+      osc.frequency.setValueAtTime(baseF, now + t);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.56, now + t + 0.028);
+      og.gain.setValueAtTime(0.075 * scale * peakEnvelope, now + t);
       og.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.032);
       osc.connect(og);
-      og.connect(ctx.destination);
+      og.connect(master);
       osc.start(now + t);
-      osc.stop(now + t + 0.04);
+      osc.stop(now + t + 0.038);
+    }
+
+    // Occasional brass wire cage metallic tick
+    if (Math.random() > 0.78) {
+      const ring = ctx.createOscillator();
+      const rg = ctx.createGain();
+      ring.type = 'triangle';
+      ring.frequency.setValueAtTime(2200 + Math.random() * 900, now + t);
+      rg.gain.setValueAtTime(0.028 * scale, now + t);
+      rg.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.045);
+      ring.connect(rg);
+      rg.connect(master);
+      ring.start(now + t);
+      ring.stop(now + t + 0.05);
     }
 
     t += step;
   }
 
-  // Final tray drop "clink" when shuffling settles
+  // 3. Realistic brass chute drop "clink" when shuffling settles
+  const clinkAt = now + Math.max(0.25, totalSec - 0.12);
   const settle = ctx.createOscillator();
+  const settle2 = ctx.createOscillator();
   const sg = ctx.createGain();
   settle.type = 'triangle';
-  settle.frequency.setValueAtTime(660, now + totalSec - 0.08);
-  settle.frequency.exponentialRampToValueAtTime(440, now + totalSec + 0.04);
-  sg.gain.setValueAtTime(0.18 * scale, now + totalSec - 0.08);
-  sg.gain.exponentialRampToValueAtTime(0.0001, now + totalSec + 0.06);
+  settle2.type = 'sine';
+  settle.frequency.setValueAtTime(680, clinkAt);
+  settle.frequency.exponentialRampToValueAtTime(420, clinkAt + 0.11);
+  settle2.frequency.setValueAtTime(1360, clinkAt);
+  settle2.frequency.exponentialRampToValueAtTime(980, clinkAt + 0.09);
+  sg.gain.setValueAtTime(0.22 * scale, clinkAt);
+  sg.gain.exponentialRampToValueAtTime(0.0001, clinkAt + 0.18);
   settle.connect(sg);
-  sg.connect(ctx.destination);
-  settle.start(now + totalSec - 0.08);
-  settle.stop(now + totalSec + 0.07);
+  settle2.connect(sg);
+  sg.connect(master);
+  settle.start(clinkAt);
+  settle2.start(clinkAt);
+  settle.stop(clinkAt + 0.19);
+  settle2.stop(clinkAt + 0.19);
 }
 
 /** Stop active background hall ambience cleanly */
@@ -839,23 +1012,28 @@ function buildAmharicBallPhrase(num: number, withArada: boolean): string {
 
 export async function announceGameStart(cfg: AnnounceConfig) {
   if (!cfg.soundEnabled && !cfg.sfxEnabled) return;
-  if (cfg.sfxEnabled) playShuffleDrum(true, cfg.sfxVolume, 1850);
+  if (cfg.sfxEnabled) playShuffleDrum(true, cfg.sfxVolume, 2600);
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
 
+  const token = beginVoiceTurn();
+
   if (cfg.voicePack === 'custom_clips') {
-    const played = await tryPlayCustomClip('START', cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayCustomClip('START', cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
+    // Fall back to recorded Amharic START if user hasn't uploaded a custom START clip
+    const fbRes = await tryPlayRecordedClip('nigus', 'START', cfg.voiceVolume, token);
+    if (fbRes !== 'failed' || token !== activeVoiceToken) return;
   }
 
   if (isRecordedVoicePack(cfg.voicePack)) {
-    const played = await tryPlayRecordedClip(cfg.voicePack, 'START', cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayRecordedClip(cfg.voicePack, 'START', cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
   }
 
   if (isComedyPack(cfg.voicePack)) {
     const persona = COMEDY_PERSONAS[cfg.voicePack];
     if (cfg.aiVoiceEnabled) {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: `TTS_V2_${cfg.voicePack.toUpperCase()}_START`,
         text: persona.startLine,
         lang: 'en',
@@ -863,9 +1041,11 @@ export async function announceGameStart(cfg: AnnounceConfig) {
         voice: persona.geminiVoice,
         style: persona.style,
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
+    if (token !== activeVoiceToken) return;
     speakText(persona.startLine, {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
@@ -876,7 +1056,7 @@ export async function announceGameStart(cfg: AnnounceConfig) {
 
   if (cfg.aiVoiceEnabled) {
     if (cfg.voicePack === 'english_studio') {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: 'TTS_EN_F_START',
         text: 'Welcome to the game! Shuffling all seventy-five balls now. Good luck everyone!',
         lang: 'en',
@@ -884,10 +1064,11 @@ export async function announceGameStart(cfg: AnnounceConfig) {
         voice: 'Kore',
         style: 'Warm, energetic professional female bingo hall host',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     } else {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: 'TTS_AM_F_START',
         text: 'ጨዋታው ተጀምሯል! ለሁላችሁም መልካም ዕድል።',
         lang: 'am',
@@ -895,18 +1076,20 @@ export async function announceGameStart(cfg: AnnounceConfig) {
         voice: 'Kore',
         style: 'Clear, warm Ethiopian female bingo host',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
   }
 
+  if (token !== activeVoiceToken) return;
   if (cfg.voicePack === 'english_studio') {
     speakText('Game started. Good luck everyone!', {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
       preferredEnVoiceName: cfg.preferredEnVoiceName,
     });
-  } else {
+  } else if (getRankedVoices('am').length > 0) {
     speakText('ጨዋታው ተጀምሯል', {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
@@ -924,24 +1107,29 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
   if (cfg.sfxEnabled) playTone('draw', true, cfg.sfxVolume);
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
 
+  const token = beginVoiceTurn();
+
   // 1. Amharic Female Host (Custom user sliced/uploaded MP3 clips)
   if (cfg.voicePack === 'custom_clips') {
-    const played = await tryPlayCustomClip(clipKey, cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayCustomClip(clipKey, cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
+    // Stay strictly Amharic if a custom clip is missing
+    const fbRes = await tryPlayRecordedClip('nigus', clipKey, cfg.voiceVolume, token);
+    if (fbRes !== 'failed' || token !== activeVoiceToken) return;
   }
 
   // 2. Real sliced Amharic male recordings (nigus, bereket, arada_formal, aradaa)
   if (isRecordedVoicePack(cfg.voicePack)) {
-    const played = await tryPlayRecordedClip(cfg.voicePack, clipKey, cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayRecordedClip(cfg.voicePack, clipKey, cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
   }
 
-  // 3. Comedy accent callers (African Male, Russian Accent, Chinese Accent)
+  // 3. Comedy accent callers (African Male, Russian Accent, Chinese Accent, Hindi Accent)
   if (isComedyPack(cfg.voicePack)) {
     const persona = COMEDY_PERSONAS[cfg.voicePack];
     const line = buildComedyBallCallout(cfg.voicePack, num);
     if (cfg.aiVoiceEnabled) {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: `TTS_V2_${cfg.voicePack.toUpperCase()}_${clipKey}`,
         text: line,
         lang: 'en',
@@ -949,9 +1137,11 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
         voice: persona.geminiVoice,
         style: persona.style,
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
+    if (token !== activeVoiceToken) return;
     speakText(line, {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
@@ -963,7 +1153,7 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
   // 4. HD Natural AI Voice (cached permanently in IndexedDB after first call)
   if (cfg.aiVoiceEnabled) {
     if (cfg.voicePack === 'english_studio') {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: `TTS_EN_F_${clipKey}`,
         text: buildEnglishBallPhrase(num),
         lang: 'en',
@@ -971,10 +1161,11 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
         voice: 'Kore',
         style: 'Crisp, upbeat, unmistakable female bingo hall caller',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     } else {
-      const ok = await tryPlayAiTts({
+      const res = await tryPlayAiTts({
         cacheKey: `TTS_AM_F_${clipKey}`,
         text: buildAmharicBallPhrase(num, false),
         lang: 'am',
@@ -982,19 +1173,22 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
         voice: 'Kore',
         style: 'Clear, polished Amharic female bingo dealer',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
   }
 
-  // 5. Smart neural-ranked browser Web Speech fallback
+  if (token !== activeVoiceToken) return;
+
+  // 5. Smart neural-ranked browser Web Speech fallback — NEVER use English for Amharic packs!
   if (cfg.voicePack === 'english_studio') {
     speakText(buildEnglishBallPhrase(num), {
       volume: cfg.voiceVolume,
       pack: 'english_studio',
       preferredEnVoiceName: cfg.preferredEnVoiceName,
     });
-  } else {
+  } else if (isAmharicPack(cfg.voicePack)) {
     const hasAm = getRankedVoices('am').length > 0;
     const isAradaStyle = cfg.voicePack === 'arada_formal' || cfg.voicePack === 'aradaa';
     if (hasAm) {
@@ -1004,18 +1198,8 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
         preferredAmVoiceName: cfg.preferredAmVoiceName,
         gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
       });
-    } else {
-      const nick = ARADA_NICKNAMES[num];
-      const fallback =
-        isAradaStyle && nick
-          ? `${ENGLISH_LETTER_PHONETIC[letter]}, ${num}. ${nick.translit}.`
-          : buildEnglishBallPhrase(num);
-      speakText(fallback, {
-        volume: cfg.voiceVolume,
-        pack: 'english_studio',
-        preferredEnVoiceName: cfg.preferredEnVoiceName,
-      });
     }
+    // Otherwise stay silent rather than blurting out a jarring English voice over Amharic calls
   }
 }
 
@@ -1024,31 +1208,39 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
   if (cfg.sfxEnabled) playTone(isWinner ? 'win' : 'nowin', true, cfg.sfxVolume);
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
 
+  const token = beginVoiceTurn();
+  const clipKey = isWinner ? 'WIN' : 'NOWIN';
+
   if (cfg.voicePack === 'custom_clips') {
-    const played = await tryPlayCustomClip(isWinner ? 'WIN' : 'NOWIN', cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayCustomClip(clipKey, cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
+    // Fallback to recorded Amharic winner/nowin clip
+    const fbRes = await tryPlayRecordedClip('bereket', clipKey, cfg.voiceVolume, token);
+    if (fbRes !== 'failed' || token !== activeVoiceToken) return;
   }
 
   if (isRecordedVoicePack(cfg.voicePack)) {
-    const played = await tryPlayRecordedClip(cfg.voicePack, isWinner ? 'WIN' : 'NOWIN', cfg.voiceVolume);
-    if (played) return;
+    const res = await tryPlayRecordedClip(cfg.voicePack, clipKey, cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
   }
 
   if (isComedyPack(cfg.voicePack)) {
     const persona = COMEDY_PERSONAS[cfg.voicePack];
     const line = isWinner ? persona.winLine : persona.nowinLine;
     if (cfg.aiVoiceEnabled) {
-      const ok = await tryPlayAiTts({
-        cacheKey: `TTS_V2_${cfg.voicePack.toUpperCase()}_${isWinner ? 'WIN' : 'NOWIN'}`,
+      const res = await tryPlayAiTts({
+        cacheKey: `TTS_V2_${cfg.voicePack.toUpperCase()}_${clipKey}`,
         text: line,
         lang: 'en',
         gender: 'male',
         voice: persona.geminiVoice,
         style: persona.style,
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
+    if (token !== activeVoiceToken) return;
     speakText(line, {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
@@ -1059,32 +1251,35 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
 
   if (cfg.aiVoiceEnabled) {
     if (cfg.voicePack === 'english_studio') {
-      const ok = await tryPlayAiTts({
-        cacheKey: `TTS_EN_F_${isWinner ? 'WIN' : 'NOWIN'}`,
+      const res = await tryPlayAiTts({
+        cacheKey: `TTS_EN_F_${clipKey}`,
         text: isWinner ? 'Bingo! We have a verified winner!' : 'Sorry, this cartela has not won yet.',
         lang: 'en',
         gender: 'female',
         voice: 'Kore',
         style: isWinner ? 'Celebratory, joyful female bingo host' : 'Polite, clear female bingo announcer',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     } else {
-      const ok = await tryPlayAiTts({
-        cacheKey: `TTS_AM_F_${isWinner ? 'WIN' : 'NOWIN'}`,
-        text: isWinner ? 'ቢንጎ! ይህ ካርቴላ አሸንፏል! እንኳን ደስ ያለህ!' : 'ይቅርታ፣ ይህ ካርቴላ ገና አላሸነፈም።',
+      const res = await tryPlayAiTts({
+        cacheKey: `TTS_AM_F_${clipKey}`,
+        text: isWinner ? 'ቢንጎ! ይህ ካርቴላ አሸንፏል!' : 'ይቅርታ፣ ይህ ካርቴላ ገና አላሸነፈም።',
         lang: 'am',
         gender: 'female',
         voice: 'Kore',
         style: isWinner ? 'Excited celebratory Ethiopian female bingo host' : 'Calm clear Amharic female announcer',
         volume: cfg.voiceVolume,
+        token,
       });
-      if (ok) return;
+      if (res !== 'failed' || token !== activeVoiceToken) return;
     }
   }
 
-  const hasAm = getRankedVoices('am').length > 0;
-  if (cfg.voicePack === 'english_studio' || !hasAm) {
+  if (token !== activeVoiceToken) return;
+
+  if (cfg.voicePack === 'english_studio') {
     speakText(
       isWinner ? `Bingo! Cartela number ${cardId} is a winner!` : `Cartela number ${cardId} has not won yet.`,
       {
@@ -1093,7 +1288,7 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
         preferredEnVoiceName: cfg.preferredEnVoiceName,
       },
     );
-  } else {
+  } else if (getRankedVoices('am').length > 0) {
     speakText(isWinner ? 'ቢንጎ! ይህ ካርቴላ አሸንፏል' : 'ይህ ካርቴላ አላሸነፈም', {
       volume: cfg.voiceVolume,
       pack: cfg.voicePack,
@@ -1105,14 +1300,19 @@ export async function announceWinnerResult(isWinner: boolean, cardId: number, cf
 
 export async function announceUnregistered(cfg: AnnounceConfig) {
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
-  if (isRecordedVoicePack(cfg.voicePack)) {
-    const played = await tryPlayRecordedClip(cfg.voicePack, 'UNREG', cfg.voiceVolume);
-    if (played) return;
+  const token = beginVoiceTurn();
+  if (isRecordedVoicePack(cfg.voicePack) || cfg.voicePack === 'custom_clips') {
+    const pack: RecordedVoicePackId = isRecordedVoicePack(cfg.voicePack) ? cfg.voicePack : 'nigus';
+    const res = await tryPlayRecordedClip(pack, 'UNREG', cfg.voiceVolume, token);
+    if (res !== 'failed' || token !== activeVoiceToken) return;
   }
-  speakText('ይህ ካርቴላ አልተመዘገበም', {
-    volume: cfg.voiceVolume,
-    pack: cfg.voicePack,
-    preferredAmVoiceName: cfg.preferredAmVoiceName,
-    gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
-  });
+  if (token !== activeVoiceToken) return;
+  if (getRankedVoices('am').length > 0) {
+    speakText('ይህ ካርቴላ አልተመዘገበም', {
+      volume: cfg.voiceVolume,
+      pack: cfg.voicePack,
+      preferredAmVoiceName: cfg.preferredAmVoiceName,
+      gender: isRecordedVoicePack(cfg.voicePack) ? 'male' : 'female',
+    });
+  }
 }

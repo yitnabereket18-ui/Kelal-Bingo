@@ -94,7 +94,6 @@ import {
 } from './utils/audioEngine';
 import { getBlockedCardReason, getDefaultDeck, isCardBlocked } from './utils/cartelaDeck';
 import {
-  CANCEL_REFUND_RULE,
   LATE_CLAIM_RULE,
   ROUNDING_RULE,
   calculateRoundEconomics,
@@ -107,7 +106,6 @@ import {
   checkCartelaWinnerWithClaimInfo,
   computeShuffleCommitHash,
   cryptoShuffleNumbers,
-  evaluateCancelRefundFromLog,
   findValidWinnersOnLastBall,
   generateShuffleNonce,
   getAllEverDrawnNumbers,
@@ -115,7 +113,7 @@ import {
   isRoundActivePhase,
   reshuffleRemainingBalls,
 } from './utils/gameRules';
-import { CancelRoundModal, ManualCallConfirmModal, ShuffleProofModal } from './components/RoundActionModals';
+import { ManualCallConfirmModal, ShuffleProofModal } from './components/RoundActionModals';
 import {
   formatIdRanges,
   markPackageUsedOnServer,
@@ -268,7 +266,6 @@ export default function App() {
   const [sessionStatsOpen, setSessionStatsOpen] = useState(false);
   const [tvDisplayOpen, setTvDisplayOpen] = useState(false);
   const [voiceRecorderOpen, setVoiceRecorderOpen] = useState(false);
-  const [cancelRoundOpen, setCancelRoundOpen] = useState(false);
   const [pendingManualBall, setPendingManualBall] = useState<number | null>(null);
   const [shuffleProofOpen, setShuffleProofOpen] = useState(false);
   const [previewShuffling, setPreviewShuffling] = useState(false);
@@ -284,6 +281,8 @@ export default function App() {
   const lastBallDrawnAtRef = useRef<number | null>(null);
   const roundStartMsRef = useRef<number | null>(null);
   const previewShuffleTimerRef = useRef<number | null>(null);
+  const startShuffleTimerRef = useRef<number | null>(null);
+  const firstBallTimerRef = useRef<number | null>(null);
 
   // Toast queue
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -577,18 +576,6 @@ export default function App() {
   const canUndoLastBall = useMemo(
     () => (activeUser ? canUndoLastBallEvent(activeUser.role, calledNumbers, callLog) : false),
     [activeUser, calledNumbers, callLog],
-  );
-
-  const cancelRefundEval = useMemo(
-    () =>
-      evaluateCancelRefundFromLog(
-        deductedFee,
-        activeCards,
-        callLog,
-        calledNumbers,
-        patternMode,
-      ),
-    [deductedFee, activeCards, callLog, calledNumbers, patternMode],
   );
 
   const { liveWinners, nearWinCount } = useMemo(() => {
@@ -1181,9 +1168,14 @@ export default function App() {
     const audioCfg = extractAnnounceConfig(settings);
     announceGameStart(audioCfg);
 
-    setTimeout(() => {
+    if (startShuffleTimerRef.current) window.clearTimeout(startShuffleTimerRef.current);
+    if (firstBallTimerRef.current) window.clearTimeout(firstBallTimerRef.current);
+
+    startShuffleTimerRef.current = window.setTimeout(() => {
+      startShuffleTimerRef.current = null;
       setPhase('RUNNING');
-      setTimeout(() => {
+      firstBallTimerRef.current = window.setTimeout(() => {
+        firstBallTimerRef.current = null;
         const curr = remainingRef.current;
         if (curr.length === 0) return;
         const [first, ...rest] = curr;
@@ -1200,8 +1192,8 @@ export default function App() {
         ]);
         recordBallCallTiming();
         announceBallCall(first, audioCfg);
-      }, 280);
-    }, 2200);
+      }, 320);
+    }, 2800);
   };
 
   const handlePreviewShuffle = useCallback(() => {
@@ -1210,12 +1202,12 @@ export default function App() {
     setPreviewShuffling(true);
     setPhase('SHUFFLING');
     if (settings.soundEnabled && settings.sfxEnabled) {
-      playShuffleDrum(true, settings.sfxVolume, 2400);
+      playShuffleDrum(true, settings.sfxVolume, 3000);
     }
     previewShuffleTimerRef.current = window.setTimeout(() => {
       setPreviewShuffling(false);
       setPhase('PRE_GAME');
-    }, 2800);
+    }, 3200);
   }, [phase, settings.soundEnabled, settings.sfxEnabled, settings.sfxVolume]);
 
   const handleCloseShufflePreview = useCallback(() => {
@@ -1266,7 +1258,7 @@ export default function App() {
     setPhase('SHUFFLING');
 
     if (settings.soundEnabled && settings.sfxEnabled) {
-      playShuffleDrum(true, settings.sfxVolume, 2600);
+      playShuffleDrum(true, settings.sfxVolume, 3000);
     }
 
     if (previewShuffleTimerRef.current) window.clearTimeout(previewShuffleTimerRef.current);
@@ -1274,7 +1266,7 @@ export default function App() {
       setIsMidRoundShuffle(false);
       setPhase(resumePhase);
       notify(`Reshuffled ${newRemaining.length} remaining balls.`, 'success');
-    }, 2600);
+    }, 3000);
   }, [
     activeUser,
     phase,
@@ -1364,6 +1356,14 @@ export default function App() {
   };
 
   const clearRoundRuntimeState = () => {
+    if (startShuffleTimerRef.current) {
+      window.clearTimeout(startShuffleTimerRef.current);
+      startShuffleTimerRef.current = null;
+    }
+    if (firstBallTimerRef.current) {
+      window.clearTimeout(firstBallTimerRef.current);
+      firstBallTimerRef.current = null;
+    }
     stopAllVoice();
     lastBallDrawnAtRef.current = null;
     roundStartMsRef.current = null;
@@ -1377,7 +1377,6 @@ export default function App() {
     setCallLog([]);
     setAuditLog([]);
     setPendingManualBall(null);
-    setCancelRoundOpen(false);
   };
 
   const handleAcceptWinner = (
@@ -1480,6 +1479,8 @@ export default function App() {
     setWinnerOpen(false);
     clearRoundRuntimeState();
     setRoundNumber((n) => n + 1);
+    // Announce "ይህ ካርቴላ አሸንፏል" AFTER clearing runtime state so stopAllVoice() does not cut it off
+    announceWinnerResult(true, primary.cardId, extractAnnounceConfig(settings));
     notify(
       split.payoutMode === 'split'
         ? `Good Bingo! Split across ${winningCardIds.map((id) => `#${id}`).join(', ')} (${split.payoutPerWinner.toLocaleString()} ብር each${
@@ -1490,106 +1491,8 @@ export default function App() {
     );
   };
 
-  const handleConfirmCancelRound = (reason: string) => {
-    if (!activeUser) return;
-    if (!canOperateCaller(activeUser.role)) return;
-    const { refundAmount, reason: refundNote, everDrawnCount } = evaluateCancelRefundFromLog(
-      deductedFee,
-      activeCards,
-      callLog,
-      calledNumbers,
-      patternMode,
-    );
-    const econ = calculateRoundEconomics(
-      stakePerCard,
-      selectedCartelaIds.length,
-      roundDeductionPct,
-      settings.derashRounding ?? 'nearest_10',
-    );
-    const nowIso = new Date().toISOString();
-
-    if (refundAmount > 0) {
-      const nextBalance = activeUser.balance + refundAmount;
-      const nextUsers = users.map((u) =>
-        u.username.toLowerCase() === activeUser.username.toLowerCase()
-          ? { ...u, balance: nextBalance }
-          : u,
-      );
-      saveUsers(nextUsers);
-      setUsers(nextUsers);
-      void recordLedgerChange(
-        activeUser.username,
-        'refund',
-        refundAmount,
-        nextBalance,
-        `RC-${roundNumber}`,
-        `Refund for cancelled Round #${roundNumber}: ${reason}`,
-        nextUsers,
-      );
-    }
-
-    const cancelledAudit: RoundAuditEvent[] = [
-      ...auditLog,
-      {
-        id: `A-${Date.now()}-cancel`,
-        timestamp: nowIso,
-        actor: activeUser.username,
-        action: 'round_cancelled',
-        detail: `Cancelled (${reason}) · Refunded ${refundAmount} ETB (${refundNote} · ${CANCEL_REFUND_RULE})`,
-      },
-    ];
-
-    const record: RoundRecord = {
-      id: `RC-${Date.now()}`,
-      roundNumber,
-      status: 'cancelled',
-      timestamp: nowIso,
-      dateKey: getTodayDateKey(),
-      stakePerCard,
-      playerCount: selectedCartelaIds.length,
-      totalPot: econ.totalPot,
-      deductionPercent: roundDeductionPct,
-      houseIncome: 0,
-      winnerPayout: 0,
-      winningCardId: 0,
-      winningCardIds: [],
-      winningPattern: 'Cancelled',
-      patternMode,
-      ballsCalled: everDrawnCount,
-      calledNumbers: [...calledNumbers],
-      operatorUsername: activeUser.username,
-      cancelReason: reason,
-      refundedFee: refundAmount,
-      cancelledBy: activeUser.username,
-      shuffleCommitHash,
-      shuffleNonce,
-      revealedOrder: fullShuffledOrder,
-      callLog,
-      auditLog: cancelledAudit,
-    };
-
-    setRounds((prev) => {
-      const next = [record, ...prev];
-      saveRounds(next);
-      return next;
-    });
-    clearRoundRuntimeState();
-    setRoundNumber((n) => n + 1);
-    notify(
-      refundAmount > 0
-        ? `Round cancelled & logged · Refunded ${refundAmount.toLocaleString()} ብር bet credit`
-        : `Round cancelled & logged · No credit refund (${refundNote})`,
-      'warning',
-    );
-  };
-
   const handleNewRound = () => {
     if (!activeUser || !canOperateCaller(activeUser.role)) return;
-    if (isRoundActivePhase(phase)) {
-      setPhase('PAUSED');
-      setCancelRoundOpen(true);
-      return;
-    }
     clearRoundRuntimeState();
     notify('Board cleared and ready for a new round', 'info');
   };
@@ -2272,9 +2175,11 @@ export default function App() {
         gameStatusLabel={phase === 'PAUSED' ? t.paused : phase === 'RUNNING' ? t.live : phase}
         language={settings.language}
         onClose={() => setWinnerOpen(false)}
-        onCheckAnnounce={(res) =>
-          announceWinnerResult(res.isWinner, res.cardId, extractAnnounceConfig(settings))
-        }
+        onCheckAnnounce={(res) => {
+          if (!res.isWinner && res.invalidClaimReason !== 'missed_ball') {
+            announceWinnerResult(false, res.cardId, extractAnnounceConfig(settings));
+          }
+        }}
         onAcceptWinner={handleAcceptWinner}
       />
 
@@ -2399,16 +2304,6 @@ export default function App() {
           />
         )}
       </Suspense>
-
-      <CancelRoundModal
-        open={cancelRoundOpen}
-        roundNumber={roundNumber}
-        deductedFee={deductedFee}
-        ballsCalled={cancelRefundEval.everDrawnCount}
-        hasWinningCard={cancelRefundEval.hasAnyEverWinner}
-        onClose={() => setCancelRoundOpen(false)}
-        onConfirmCancel={handleConfirmCancelRound}
-      />
 
       <ManualCallConfirmModal
         ballNumber={pendingManualBall}

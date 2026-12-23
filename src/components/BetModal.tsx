@@ -235,20 +235,20 @@ export const BetModal: React.FC<BetModalProps> = ({
               <label className="mb-1.5 block text-sm font-semibold text-[var(--fg-muted)]">
                 {t.winPattern}
               </label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {PATTERN_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setPatternMode(opt.id)}
-                    className={`min-h-[52px] rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
+                    className={`min-h-[52px] rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
                       patternMode === opt.id
                         ? 'border-amber-500 bg-amber-500/12 text-[var(--fg)]'
                         : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg-muted)] hover:border-slate-400'
                     }`}
                   >
-                    <div className="text-sm font-bold leading-tight">{opt.label}</div>
-                    <div className="mt-0.5 text-sm opacity-80">{opt.amharic}</div>
+                    <div className="text-xs font-extrabold leading-tight">{opt.label}</div>
+                    <div className="mt-0.5 text-[11px] opacity-80 leading-tight">{opt.amharic}</div>
                   </button>
                 ))}
               </div>

@@ -40,6 +40,36 @@ export const PATTERN_OPTIONS: Array<{
     description: 'Any horizontal, vertical, or diagonal line of 5',
   },
   {
+    id: 'two_lines',
+    label: 'Two Lines',
+    amharic: 'ሁለት መስመር',
+    description: 'Any two complete lines (row, column, or diagonal)',
+  },
+  {
+    id: 'four_corners',
+    label: '4 Corners Only',
+    amharic: 'አራት ማዕዘን ብቻ',
+    description: 'All four outer corner numbers only',
+  },
+  {
+    id: 'x_pattern',
+    label: 'X Pattern',
+    amharic: 'ኤክስ (X)',
+    description: 'Both diagonals forming an X through FREE',
+  },
+  {
+    id: 't_pattern',
+    label: 'T Pattern',
+    amharic: 'ቲ (T)',
+    description: 'Top row across plus middle column N',
+  },
+  {
+    id: 'plus_pattern',
+    label: 'Cross (+) Pattern',
+    amharic: 'መስቀል (+)',
+    description: 'Middle row across plus middle column N',
+  },
+  {
     id: 'line_or_corners',
     label: 'Line or 4 Corners',
     amharic: 'መስመር ወይም 4 ማዕዘን',

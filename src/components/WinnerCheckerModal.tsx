@@ -85,7 +85,10 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         if (card) {
           const r = checkCartelaWinnerWithClaimInfo(card, calledNumbers, patternMode, everCalledNumbers);
           setResult(r);
-          onCheckAnnounce(r);
+          // Stay silent during late-claim review and wait for host confirmation before announcing a win
+          if (!r.isWinner && r.invalidClaimReason !== 'missed_ball') {
+            onCheckAnnounce(r);
+          }
           if (r.isWinner && !liveIds.includes(r.cardId)) {
             setSelectedWinIds([...liveIds, r.cardId]);
           }
@@ -126,7 +129,10 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
     if (r.isWinner) {
       setSelectedWinIds((prev) => (prev.includes(r.cardId) ? prev : [...prev, r.cardId]));
     }
-    onCheckAnnounce(r);
+    // Stay silent during late-claim review and wait for host confirmation before announcing a win
+    if (!r.isWinner && r.invalidClaimReason !== 'missed_ball') {
+      onCheckAnnounce(r);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {

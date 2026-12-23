@@ -181,6 +181,30 @@ describe('Phase 1 — Win patterns, last-ball rule & exact tie detection', () =>
     assert.equal(checkCartelaWinner(card, new Set(all24.slice(0, 23)), 'full_house').isWinner, false);
     assert.equal(checkCartelaWinner(card, new Set(all24.slice(0, 23)), 'full_house').missingForClosestLine, 1);
     assert.equal(checkCartelaWinner(card, new Set(all24), 'full_house').isWinner, true);
+
+    // Four Corners Only (a single row does NOT win four_corners)
+    assert.equal(checkCartelaWinner(card, new Set(row0), 'four_corners').isWinner, false);
+    assert.equal(checkCartelaWinner(card, new Set(corners), 'four_corners').isWinner, true);
+
+    // Two Lines (one row does NOT win; two rows win)
+    const row1 = card.grid[1];
+    assert.equal(checkCartelaWinner(card, new Set(row0), 'two_lines').isWinner, false);
+    assert.equal(checkCartelaWinner(card, new Set([...row0, ...row1]), 'two_lines').isWinner, true);
+
+    // X Pattern (both diagonals through FREE)
+    const xNums = [...diag1, ...diag2];
+    assert.equal(checkCartelaWinner(card, new Set(diag1), 'x_pattern').isWinner, false);
+    assert.equal(checkCartelaWinner(card, new Set(xNums), 'x_pattern').isWinner, true);
+
+    // T Pattern (top row + middle column N)
+    const col2 = card.grid.map((r) => r[2]).filter((n) => n !== 0);
+    assert.equal(checkCartelaWinner(card, new Set(row0), 't_pattern').isWinner, false);
+    assert.equal(checkCartelaWinner(card, new Set([...row0, ...col2]), 't_pattern').isWinner, true);
+
+    // Cross (+) Pattern (middle row + middle column N)
+    const row2 = card.grid[2].filter((n) => n !== 0);
+    assert.equal(checkCartelaWinner(card, new Set(row2), 'plus_pattern').isWinner, false);
+    assert.equal(checkCartelaWinner(card, new Set([...row2, ...col2]), 'plus_pattern').isWinner, true);
   });
 
   it('never ties cards completed on different balls (card 1 on ball 5, card 2 on ball 9)', () => {
