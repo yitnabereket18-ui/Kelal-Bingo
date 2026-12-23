@@ -57,17 +57,14 @@ function initSigningKeys(): {
   }
 
   if (!privateKey || !publicKey) {
-    if (isProd) {
-      throw new Error(
-        '[License] FATAL: DEVELOPER_PRIVATE_KEY_PEM must be set to a valid EC P-256 private key in production.',
-      );
-    }
     const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     privateKey = pair.privateKey;
     publicKey = pair.publicKey;
     ephemeral = true;
     console.warn(
-      '[License] DEV ONLY: Generated ephemeral ECDSA P-256 signing keypair in memory. Set DEVELOPER_PRIVATE_KEY_PEM for persistent keys.',
+      isProd
+        ? '[License] DEVELOPER_PRIVATE_KEY_PEM is missing or invalid. Server will start, but package signing/code verification endpoints are disabled (503) until a valid EC P-256 PEM key is configured.'
+        : '[License] DEV ONLY: Generated ephemeral ECDSA P-256 signing keypair in memory. Set DEVELOPER_PRIVATE_KEY_PEM for persistent keys.',
     );
   }
 
@@ -560,8 +557,19 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  const requirePersistentSigningKey = (_req: Request, res: Response, next: NextFunction) => {
+    if (isProd && SIGNING.ephemeral) {
+      res.status(503).json({
+        ok: false,
+        error: 'Signing is disabled until a valid DEVELOPER_PRIVATE_KEY_PEM (EC P-256 PEM) is configured on the server.',
+      });
+      return;
+    }
+    next();
+  };
+
   // ---- Protected Developer Package Signing Routes ----
-  app.post('/api/admin/sign/kmtf', requireDeveloperAuth, (req, res) => {
+  app.post('/api/admin/sign/kmtf', requireDeveloperAuth, requirePersistentSigningKey, (req, res) => {
     const targetUsername = sanitizeUsername(req.body?.targetUsername ?? '*', true);
     if (!targetUsername) {
       res.status(400).json({ error: 'Target username must be "*" or 3-32 letters/numbers.' });
@@ -606,7 +614,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/sign/bmn', requireDeveloperAuth, (req, res) => {
+  app.post('/api/admin/sign/bmn', requireDeveloperAuth, requirePersistentSigningKey, (req, res) => {
     const targetUsername = sanitizeUsername(req.body?.targetUsername ?? '*', true);
     if (!targetUsername) {
       res.status(400).json({ error: 'Target username must be "*" or 3-32 letters/numbers.' });
@@ -647,7 +655,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/sign/code', requireDeveloperAuth, (req, res) => {
+  app.post('/api/admin/sign/code', requireDeveloperAuth, requirePersistentSigningKey, (req, res) => {
     const coins = Math.round(Number(req.body?.coins));
     if (!Number.isFinite(coins) || coins < 10 || coins > 10_000_000) {
       res.status(400).json({ error: 'Amount must be between 10 and 10,000,000 ETB.' });
@@ -670,7 +678,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/sign/hba', requireDeveloperAuth, (req, res) => {
+  app.post('/api/admin/sign/hba', requireDeveloperAuth, requirePersistentSigningKey, (req, res) => {
     const username = sanitizeUsername(req.body?.username, false);
     if (!username) {
       res.status(400).json({ error: 'Username must be 3-32 lowercase letters, numbers, dots, or underscores.' });
@@ -710,7 +718,7 @@ async function startServer() {
   });
 
   // ---- Server Verification for Compact Recharge Codes & Online Replay Guard ----
-  app.post('/api/packages/verify-code', (req, res) => {
+  app.post('/api/packages/verify-code', requirePersistentSigningKey, (req, res) => {
     if (checkRateLimit('verify_code', getClientIp(req), 20, 5 * 60 * 1000)) {
       res.status(429).json({ ok: false, error: 'Too many code verification attempts. Please wait.' });
       return;
@@ -1096,6 +1104,7 @@ export class ErrorOverlay extends HTMLElement {}
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {
+      app.use('/Kelal-Bingo', express.static(distDir));
       app.use(express.static(distDir));
       app.get('/{*splat}', (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
