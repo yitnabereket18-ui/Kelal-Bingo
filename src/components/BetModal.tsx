@@ -71,16 +71,16 @@ export const BetModal: React.FC<BetModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/65 p-3 sm:p-4 backdrop-blur-sm">
+      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             {step !== 'cards' && (
               <button
                 type="button"
                 onClick={goBack}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+                className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
                 aria-label={t.backLabel}
               >
                 <ArrowLeft className="h-5 w-5" />
@@ -91,7 +91,7 @@ export const BetModal: React.FC<BetModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[var(--fg-muted)] hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
@@ -99,7 +99,7 @@ export const BetModal: React.FC<BetModalProps> = ({
         </div>
 
         {/* 3-Step Indicator */}
-        <div className="grid grid-cols-3 gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-6 py-3">
+        <div className="grid shrink-0 grid-cols-3 gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-5 py-2.5 sm:px-6">
           {steps.map((s, idx) => {
             const done = idx < currentIdx;
             const active = idx === currentIdx;
@@ -129,75 +129,80 @@ export const BetModal: React.FC<BetModalProps> = ({
         </div>
 
         {step === 'cards' && (
-          <div className="space-y-5 p-6">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5 text-center">
-              <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.selectedCartelas}</div>
-              <div className="font-mono-num mt-1 text-5xl font-extrabold text-[var(--fg)]">
-                {playerCount}
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5 text-center">
+                <div className="text-sm font-semibold text-[var(--fg-muted)]">{t.selectedCartelas}</div>
+                <div className="font-mono-num mt-1 text-5xl font-extrabold text-[var(--fg)]">
+                  {playerCount}
+                </div>
+                {onOpenPicker && (
+                  <button
+                    type="button"
+                    onClick={onOpenPicker}
+                    className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--brand)] bg-[var(--surface)] px-5 text-sm font-bold text-[var(--brand)] transition hover:bg-[var(--brand)] hover:text-white cursor-pointer"
+                  >
+                    <LayoutGrid className="h-5 w-5" />
+                    {t.pickOrChangeCartelas}
+                  </button>
+                )}
               </div>
-              {onOpenPicker && (
-                <button
-                  type="button"
-                  onClick={onOpenPicker}
-                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--brand)] bg-[var(--surface)] px-5 text-sm font-bold text-[var(--brand)] transition hover:bg-[var(--brand)] hover:text-white cursor-pointer"
-                >
-                  <LayoutGrid className="h-5 w-5" />
-                  {t.pickOrChangeCartelas}
-                </button>
+
+              {playerCount > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                      Quick Preset Stake
+                    </span>
+                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                      One tap → confirm
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {[10, 20, 30, 50, 100].map((amt) => (
+                      <button
+                        key={`fast-${amt}`}
+                        type="button"
+                        onClick={() => {
+                          setStake(amt);
+                          setStep('confirm');
+                        }}
+                        className={`font-mono-num min-h-[46px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
+                          safeStake === amt
+                            ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                            : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500 hover:bg-amber-500/10'
+                        }`}
+                      >
+                        {amt} ETB
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {playerCount === 0 && (
+                <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                  {t.needAtLeastOneCard}
+                </p>
               )}
             </div>
 
-            {playerCount > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
-                    Quick Preset Stake
-                  </span>
-                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                    One tap → confirm
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {[20, 30, 50, 100].map((amt) => (
-                    <button
-                      key={`fast-${amt}`}
-                      type="button"
-                      onClick={() => {
-                        setStake(amt);
-                        setStep('confirm');
-                      }}
-                      className={`font-mono-num min-h-[46px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
-                        safeStake === amt
-                          ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
-                          : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500 hover:bg-amber-500/10'
-                      }`}
-                    >
-                      {amt} ETB
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {playerCount === 0 && (
-              <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-800 dark:text-amber-300">
-                {t.needAtLeastOneCard}
-              </p>
-            )}
-
-            <button
-              type="button"
-              disabled={playerCount <= 0}
-              onClick={() => setStep('bet')}
-              className="min-h-[48px] w-full rounded-xl bg-[var(--brand)] py-3 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
-            >
-              {t.continueLabel}
-            </button>
+            <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3.5 sm:px-6">
+              <button
+                type="button"
+                disabled={playerCount <= 0}
+                onClick={() => setStep('bet')}
+                className="min-h-[48px] w-full rounded-xl bg-[var(--brand)] py-3 text-sm font-bold text-white transition hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
+              >
+                {t.continueLabel}
+              </button>
+            </div>
           </div>
         )}
 
         {step === 'bet' && (
-          <div className="space-y-5 p-6">
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-[var(--fg-muted)]">
                 {t.betPerCartela}
@@ -217,48 +222,62 @@ export const BetModal: React.FC<BetModalProps> = ({
               </div>
             </div>
 
-            {/* Fine-grained Stake Slider (10 - 500 ETB) */}
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-[var(--fg-muted)]">Adjust Stake</span>
+            {/* Quick-action Preset Buttons + Fine-grained Custom Slider side-by-side */}
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--fg-muted)]">
+                  Quick Stake Presets
+                </span>
                 <span className="font-mono-num text-sm font-extrabold text-amber-600 dark:text-amber-400">
-                  {Math.min(500, Math.max(10, safeStake || 10)).toLocaleString()} ETB
+                  {safeStake.toLocaleString()} ETB / card
                 </span>
               </div>
-              <input
-                type="range"
-                min={10}
-                max={500}
-                step={5}
-                value={Math.min(500, Math.max(10, safeStake || 10))}
-                onChange={(e) => setStake(Number(e.target.value))}
-                aria-label="Stake per cartela slider"
-                className="h-2.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-300 accent-[var(--brand)] dark:bg-slate-700"
-              />
-              <div className="flex justify-between font-mono-num text-[11px] font-semibold text-[var(--fg-muted)]">
-                <span>10 ETB</span>
-                <span>100</span>
-                <span>250</span>
-                <span>500 ETB</span>
-              </div>
-            </div>
 
-            {/* Quick amount buttons */}
-            <div className="grid grid-cols-4 gap-2">
-              {QUICK_BET_AMOUNTS.map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  onClick={() => setStake(amt)}
-                  className={`font-mono-num min-h-[44px] rounded-xl border text-sm font-bold transition cursor-pointer ${
-                    safeStake === amt
-                      ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
-                      : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
-                  }`}
-                >
-                  {amt} ETB
-                </button>
-              ))}
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {Array.from(new Set([10, 20, 30, 50, 100, 200, ...QUICK_BET_AMOUNTS]))
+                  .sort((a, b) => a - b)
+                  .slice(0, 6)
+                  .map((amt) => (
+                    <button
+                      key={`preset-${amt}`}
+                      type="button"
+                      onClick={() => setStake(amt)}
+                      className={`font-mono-num min-h-[46px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
+                        safeStake === amt
+                          ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-md'
+                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:border-amber-500 hover:bg-amber-500/10'
+                      }`}
+                    >
+                      {amt}
+                      <span className="ml-0.5 text-[10px] font-bold opacity-80">Br</span>
+                    </button>
+                  ))}
+              </div>
+
+              <div className="border-t border-[var(--border)] pt-3 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-bold text-[var(--fg-muted)]">
+                  <span>Custom Slider</span>
+                  <span className="font-mono-num">
+                    {Math.min(500, Math.max(10, safeStake || 10)).toLocaleString()} ETB
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={500}
+                  step={5}
+                  value={Math.min(500, Math.max(10, safeStake || 10))}
+                  onChange={(e) => setStake(Number(e.target.value))}
+                  aria-label="Stake per cartela slider"
+                  className="h-3 w-full cursor-pointer appearance-none rounded-lg bg-slate-300 accent-[var(--brand)] dark:bg-slate-700"
+                />
+                <div className="flex justify-between font-mono-num text-[11px] font-semibold text-[var(--fg-muted)]">
+                  <span>10 ETB</span>
+                  <span>100</span>
+                  <span>250</span>
+                  <span>500 ETB</span>
+                </div>
+              </div>
             </div>
 
             {/* Win pattern */}
@@ -314,7 +333,9 @@ export const BetModal: React.FC<BetModalProps> = ({
               )}
             </div>
 
-            <div className="flex gap-2">
+            </div>
+
+            <div className="flex shrink-0 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3.5 sm:px-6">
               <button
                 type="button"
                 onClick={goBack}
@@ -335,66 +356,68 @@ export const BetModal: React.FC<BetModalProps> = ({
         )}
 
         {step === 'confirm' && (
-          <div className="space-y-4 p-6">
-            <div className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">{t.betPerCartela}</span>
-                <span className="font-mono-num font-bold">{safeStake.toLocaleString()} ETB</span>
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+              <div className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">{t.betPerCartela}</span>
+                  <span className="font-mono-num font-bold">{safeStake.toLocaleString()} ETB</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">{t.selectedCartelas}</span>
+                  <span className="font-mono-num font-bold">{playerCount}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">{t.totalPot}</span>
+                  <span className="font-mono-num font-bold">{totalPot.toLocaleString()} ETB</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">
+                    {t.houseFee} ({pctDecimal} / {deductionPercent}%)
+                  </span>
+                  <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
+                    {deductionCoins.toLocaleString()} ETB
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-[var(--border)] pt-2.5">
+                  <span className="font-bold">{t.winnerPrize}</span>
+                  <span className="font-mono-num text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {winnerPayout.toLocaleString()} ብር
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">{t.selectedCartelas}</span>
-                <span className="font-mono-num font-bold">{playerCount}</span>
+
+              <div className="space-y-2 rounded-xl border border-[var(--border)] p-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">{t.currentBalance}</span>
+                  <span className="font-mono-num font-bold">{currentBalance.toLocaleString()} ብር</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">{t.totalBetDeducted}</span>
+                  <span className="font-mono-num font-bold text-red-600 dark:text-red-400">
+                    -{totalPot.toLocaleString()} ብር
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-[var(--border)] pt-2">
+                  <span className="font-semibold">{t.balanceAfter}</span>
+                  <span
+                    className={`font-mono-num font-extrabold ${
+                      insufficient ? 'text-red-600 dark:text-red-400' : 'text-[var(--fg)]'
+                    }`}
+                  >
+                    {balanceAfter.toLocaleString()} ብር
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">{t.totalPot}</span>
-                <span className="font-mono-num font-bold">{totalPot.toLocaleString()} ETB</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">
-                  {t.houseFee} ({pctDecimal} / {deductionPercent}%)
-                </span>
-                <span className="font-mono-num font-bold text-amber-600 dark:text-amber-400">
-                  {deductionCoins.toLocaleString()} ETB
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--border)] pt-2.5">
-                <span className="font-bold">{t.winnerPrize}</span>
-                <span className="font-mono-num text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                  {winnerPayout.toLocaleString()} ብር
-                </span>
-              </div>
+
+              {insufficient && (
+                <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-600 dark:text-red-300">
+                  {t.insufficientBalance}
+                </p>
+              )}
             </div>
 
-            <div className="space-y-2 rounded-xl border border-[var(--border)] p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">{t.currentBalance}</span>
-                <span className="font-mono-num font-bold">{currentBalance.toLocaleString()} ብር</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--fg-muted)]">{t.totalBetDeducted}</span>
-                <span className="font-mono-num font-bold text-red-600 dark:text-red-400">
-                  -{totalPot.toLocaleString()} ብር
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--border)] pt-2">
-                <span className="font-semibold">{t.balanceAfter}</span>
-                <span
-                  className={`font-mono-num font-extrabold ${
-                    insufficient ? 'text-red-600 dark:text-red-400' : 'text-[var(--fg)]'
-                  }`}
-                >
-                  {balanceAfter.toLocaleString()} ብር
-                </span>
-              </div>
-            </div>
-
-            {insufficient && (
-              <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-600 dark:text-red-300">
-                {t.insufficientBalance}
-              </p>
-            )}
-
-            <div className="flex gap-2">
+            <div className="flex shrink-0 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3.5 sm:px-6">
               <button
                 type="button"
                 onClick={goBack}

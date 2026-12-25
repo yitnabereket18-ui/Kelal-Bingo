@@ -29,12 +29,19 @@ export type DerashRoundingMode = 'nearest_10' | 'exact';
 export type AppView = 'play' | 'reports' | 'packages' | 'settings';
 
 export type ThemeId =
+  | 'sync_ball_theme'
   | 'lake_tana'
   | 'hawassa_dusk'
   | 'emerald_hall'
   | 'crimson_shadow'
   | 'coastal_horizon'
   | 'midnight_gold'
+  | 'teal_obsidian'
+  | 'royal_emerald'
+  | 'ruby_velvet'
+  | 'sunset_lounge'
+  | 'ocean_abyss'
+  | 'electric_aurora'
   | 'solid_slate'
   | 'solid_cream'
   | 'custom';
@@ -45,8 +52,50 @@ export interface ThemePreset {
   subtitle: string;
   image?: string;
   solidColor?: string;
+  gradientBg?: string;
+  syncsWithBalls?: boolean;
   defaultDark: boolean;
   scrim: string;
+}
+
+export type BingoColumnThemeId =
+  | 'classic_gold'
+  | 'crimson_teal'
+  | 'rainbow_hall'
+  | 'emerald_royal'
+  | 'sunset_coral'
+  | 'ocean_ice'
+  | 'midnight_neon';
+
+export interface BingoColumnLetterStyle {
+  headerBg: string;
+  headerText: string;
+  calledBg: string;
+  calledText: string;
+  calledShadow: string;
+  accentHex: string;
+  chipBg: string;
+}
+
+export interface BingoColumnThemePreset {
+  id: BingoColumnThemeId;
+  name: string;
+  subtitle: string;
+  swatches: string[];
+  stageBg: string;
+  panelBg: string;
+  panelBorder: string;
+  headerBg: string;
+  haloGradient: string;
+  accentText: string;
+  accentGlow: string;
+  idleDarkBg: string;
+  idleLightBg: string;
+  idleBorder: string;
+  latestBg?: string;
+  latestText?: string;
+  latestShadow?: string;
+  letters: Record<BingoLetter, BingoColumnLetterStyle>;
 }
 
 export interface Cartela {
@@ -244,6 +293,7 @@ export type AmbienceStyle = 'off' | 'hall_hum' | 'warm_crowd' | 'lounge_pulse';
 export interface AppSettings {
   colorMode: 'dark' | 'light';
   themeId: ThemeId;
+  bingoColumnTheme?: BingoColumnThemeId;
   customBgDataUrl: string | null;
   customLogoDataUrl: string | null;
   soundEnabled: boolean;

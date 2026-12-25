@@ -8,11 +8,14 @@ import {
   FileText,
   FileUp,
   Image as ImageIcon,
+  Layers,
+  LayoutGrid,
   LogOut,
   Mic,
   Minus,
   Moon,
   Music2,
+  Palette,
   Play,
   Plus,
   Printer,
@@ -30,13 +33,17 @@ import {
 } from 'lucide-react';
 import {
   AMBIENCE_PRESETS,
+  BINGO_COLUMN_THEMES,
+  BINGO_LETTERS,
   PATTERN_OPTIONS,
   THEME_PRESETS,
   VOICE_PACKS,
+  getBingoColumnTheme,
 } from '../data/constants';
 import {
   AmbienceStyle,
   AppSettings,
+  BingoColumnThemeId,
   Cartela,
   DeckValidationReport,
   DerashRoundingMode,
@@ -150,6 +157,88 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [savedFiles, setSavedFiles] = useState<SavedCartelaFile[]>([]);
   const [previewFile, setPreviewFile] = useState<SavedCartelaFile | null>(null);
+  const [activeSection, setActiveSection] = useState<
+    'wallet' | 'cards' | 'themes' | 'sound' | 'rules' | 'backup' | 'all'
+  >(() => {
+    try {
+      const saved = sessionStorage.getItem('kelal_settings_tab');
+      if (
+        saved === 'wallet' ||
+        saved === 'cards' ||
+        saved === 'themes' ||
+        saved === 'sound' ||
+        saved === 'rules' ||
+        saved === 'backup' ||
+        saved === 'all'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return 'wallet';
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('kelal_settings_tab', activeSection);
+    } catch {
+      // ignore storage access issues
+    }
+  }, [activeSection]);
+
+  const showSection = (id: 'wallet' | 'cards' | 'themes' | 'sound' | 'rules' | 'backup') =>
+    activeSection === 'all' || activeSection === id;
+
+  const settingsTabs: Array<{
+    id: 'wallet' | 'cards' | 'themes' | 'sound' | 'rules' | 'backup' | 'all';
+    label: string;
+    subtitle: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'wallet',
+      label: 'Account & Wallet',
+      subtitle: `${user.balance.toLocaleString()} ብር`,
+      icon: <Coins className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'cards',
+      label: 'Cards & Deck',
+      subtitle: `${user.unlockedCartelas.length}/${deck.length} unlocked`,
+      icon: <LayoutGrid className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'themes',
+      label: 'Themes & Logo',
+      subtitle: 'Colors & hall badge',
+      icon: <Palette className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'sound',
+      label: 'Voice & Sound',
+      subtitle: 'Volume & packs',
+      icon: <Volume2 className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'rules',
+      label: 'Game Rules',
+      subtitle: `${settings.deductionPercent}% cut · hall info`,
+      icon: <SlidersHorizontal className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'backup',
+      label: 'Backup & Info',
+      subtitle: 'Save & diagnostics',
+      icon: <ShieldCheck className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: 'all',
+      label: 'Show All',
+      subtitle: 'View every section',
+      icon: <Layers className="h-4 w-4 shrink-0" />,
+    },
+  ];
 
   useEffect(() => {
     setPercentDraft(formatPercentDecimal(settings.deductionPercent));
@@ -233,19 +322,96 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const rulesLocked = !isOwner || isRoundActive;
 
   return (
-    <div className="mx-auto w-full max-w-[1160px] space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[1280px] space-y-5 px-4 py-5 sm:px-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Coins &amp; Settings</h1>
           <p className="mt-1 text-sm text-[var(--fg-muted)]">
-            Manage your wallet, unlock cartela packages, customize themes, and tune voice packs.
+            Choose a category from the column to quickly manage wallet, cards, colors, sound, rules, or backups.
           </p>
         </div>
         <PWAInstallButton variant="settings" />
       </div>
 
+      {/* Mobile & Tablet Horizontal Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Settings categories"
+        className="flex gap-2 overflow-x-auto pb-1.5 lg:hidden"
+      >
+        {settingsTabs.map((tab) => {
+          const active = activeSection === tab.id;
+          return (
+            <button
+              key={`mob-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveSection(tab.id)}
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                active
+                  ? 'border-[var(--brand)] bg-[var(--brand)] text-white shadow-sm'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:border-amber-500/60 hover:text-[var(--fg)]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Two-Column Settings Layout: Sticky Category Column (Desktop) + Active Panel */}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
+        <nav
+          role="tablist"
+          aria-label="Settings categories"
+          className="hidden lg:sticky lg:top-[68px] lg:flex lg:flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 shadow-sm"
+        >
+          {settingsTabs.map((tab) => {
+            const active = activeSection === tab.id;
+            const isAll = tab.id === 'all';
+            return (
+              <React.Fragment key={`desk-${tab.id}`}>
+                {isAll && <div className="my-1 border-t border-[var(--border)]" />}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveSection(tab.id)}
+                  className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
+                    active
+                      ? 'border-[var(--brand)]/40 bg-[var(--brand)]/12 text-[var(--brand)] shadow-xs'
+                      : 'border-transparent text-[var(--fg-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                      active
+                        ? 'bg-[var(--brand)] text-white'
+                        : 'bg-[var(--surface-raised)] text-[var(--fg-muted)]'
+                    }`}
+                  >
+                    {tab.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-extrabold leading-tight">
+                      {tab.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] font-medium opacity-75">
+                      {tab.subtitle}
+                    </span>
+                  </span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+
+        <div className="min-w-0 flex-1 space-y-5">
       {/* Top Row: Profile + Coin Wallet */}
+      {showSection('wallet') && (
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 lg:col-span-5">
           <div>
@@ -324,8 +490,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
       </div>
+      )}
 
       {/* Cartela Package Unlock + Deck Validator + Print */}
+      {showSection('cards') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -565,8 +733,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Theme & Wallpaper Gallery */}
+      {showSection('themes') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -597,9 +767,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
           {THEME_PRESETS.map((preset) => {
             const active = settings.themeId === preset.id;
+            const liveCol = getBingoColumnTheme(settings.bingoColumnTheme);
+            const previewStyle: React.CSSProperties = preset.syncsWithBalls
+              ? { background: liveCol.stageBg }
+              : preset.gradientBg
+                ? { background: preset.gradientBg }
+                : preset.image
+                  ? { backgroundImage: `url(${preset.image})` }
+                  : { backgroundColor: preset.solidColor };
             return (
               <button
                 key={preset.id}
@@ -615,13 +793,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }`}
               >
                 <div
-                  className="h-20 w-full bg-cover bg-center"
-                  style={
-                    preset.image
-                      ? { backgroundImage: `url(${preset.image})` }
-                      : { backgroundColor: preset.solidColor }
-                  }
-                />
+                  className="relative h-20 w-full bg-cover bg-center"
+                  style={previewStyle}
+                >
+                  {preset.syncsWithBalls && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/15 p-2">
+                      <div className="flex items-center gap-1">
+                        {BINGO_LETTERS.map((letter) => (
+                          <span
+                            key={`sync-dot-${letter}`}
+                            className="h-3.5 w-3.5 rounded-full ring-1 ring-white/40"
+                            style={{ background: liveCol.letters[letter].accentHex }}
+                          />
+                        ))}
+                      </div>
+                      <span className="rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 backdrop-blur-sm">
+                        Auto-Sync
+                      </span>
+                    </div>
+                  )}
+                </div>
                 <div className="bg-[var(--surface-raised)] px-3 py-2">
                   <div className="truncate text-xs font-bold">{preset.name}</div>
                   <div className="truncate text-[10px] text-[var(--fg-muted)]">{preset.subtitle}</div>
@@ -653,23 +844,134 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onUpdateSettings({ themeId: 'midnight_gold', colorMode: 'dark', customBgDataUrl: null })}
+            onClick={() =>
+              onUpdateSettings({
+                themeId: 'midnight_gold',
+                colorMode: 'dark',
+                customBgDataUrl: null,
+                bingoColumnTheme: 'classic_gold',
+              })
+            }
             className="rounded-lg px-3 py-2 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
           >
             Reset to Default
           </button>
         </div>
+
+        {/* B-I-N-G-O Ball Column Color Theme Picker */}
+        <div className="border-t border-[var(--border)] pt-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-extrabold">
+                <Palette className="h-4 w-4 text-amber-500" />
+                <span>B-I-N-G-O Ball Column Color Theme</span>
+              </h3>
+              <p className="text-xs text-[var(--fg-muted)]">
+                Customize the colors for B, I, N, G, and O headers and called balls on both the Caller Board and TV Display.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateSettings({ themeId: 'sync_ball_theme', colorMode: 'dark' });
+                  onNotify?.('Background now auto-syncs with your ball colors', 'success');
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                  settings.themeId === 'sync_ball_theme'
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                    : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--fg)] hover:border-amber-500'
+                }`}
+              >
+                {settings.themeId === 'sync_ball_theme' ? 'Background Synced ✓' : 'Sync Background'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ bingoColumnTheme: 'classic_gold' })}
+                className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+              >
+                Reset Colors
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {BINGO_COLUMN_THEMES.map((colPreset) => {
+              const activeColTheme = getBingoColumnTheme(settings.bingoColumnTheme);
+              const isSelected = activeColTheme.id === colPreset.id;
+              const sampleNums = [7, 24, 38, 52, 71];
+              return (
+                <button
+                  key={colPreset.id}
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings({ bingoColumnTheme: colPreset.id as BingoColumnThemeId });
+                    onNotify?.(`Column colors set to ${colPreset.name}`, 'success');
+                  }}
+                  className={`group flex flex-col gap-2.5 overflow-hidden rounded-xl border bg-[var(--surface-raised)] p-3 text-left transition cursor-pointer ${
+                    isSelected
+                      ? 'border-amber-500 ring-2 ring-amber-500/40'
+                      : 'border-[var(--border)] hover:border-slate-400'
+                  }`}
+                >
+                  {/* Mini B-I-N-G-O letter header + sample called ball preview */}
+                  <div className="grid grid-cols-5 gap-1.5 rounded-lg bg-slate-950/85 p-2">
+                    {BINGO_LETTERS.map((letter, idx) => {
+                      const s = colPreset.letters[letter];
+                      return (
+                        <div key={`${colPreset.id}-${letter}`} className="flex flex-col items-center gap-1">
+                          <span
+                            style={{ background: s.headerBg, color: s.headerText }}
+                            className="flex h-6 w-full items-center justify-center rounded-md text-[11px] font-black shadow-sm"
+                          >
+                            {letter}
+                          </span>
+                          <span
+                            style={{
+                              background: s.calledBg,
+                              color: s.calledText,
+                              boxShadow: s.calledShadow,
+                            }}
+                            className="font-mono-num flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-black"
+                          >
+                            {sampleNums[idx]}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-extrabold">{colPreset.name}</div>
+                      <div className="truncate text-[10px] text-[var(--fg-muted)]">
+                        {colPreset.subtitle}
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-500" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
+      )}
 
       {/* Custom Branded Hall Logo Generator */}
+      {showSection('themes') && (
       <LogoGeneratorTool
         hallName={settings.hallName || 'Kelal Bingo'}
         currentLogoDataUrl={settings.customLogoDataUrl}
         onApplyLogo={(dataUrl) => onUpdateSettings({ customLogoDataUrl: dataUrl })}
         onNotify={onNotify}
       />
+      )}
 
       {/* Dedicated Audio Volume Mixer Card */}
+      {showSection('sound') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -805,8 +1107,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Compact Collapsible Voice Packs */}
+      {showSection('sound') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -943,8 +1247,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Game Rules & Hall Identity */}
+      {showSection('rules') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold">Game Rules &amp; Hall Details</h2>
@@ -1129,8 +1435,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
       </div>
+      )}
 
       {/* One-Click Checksum-Verified Backup & Restore (IndexedDB) */}
+      {showSection('backup') && (
       <BackupRestoreCard
         hallId={hallId}
         roundsCount={roundsCount}
@@ -1140,7 +1448,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onNotify={onNotify}
       />
 
+      )}
+
       {/* Technical / Advanced diagnostics tucked away so everyday hall screens stay simple */}
+      {showSection('backup') && (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <button
           type="button"
@@ -1174,11 +1485,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
+        </div>
+      </div>
 
       {/* Uploaded Image / PDF Cartela Preview & Print Modal */}
       {previewFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm">
+          <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
             <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-extrabold">{previewFile.name}</h3>

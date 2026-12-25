@@ -3,9 +3,12 @@ import {
   BarChart3,
   CheckCircle2,
   Eye,
+  Filter,
   Grid3X3,
   Minus,
+  Palette,
   Pause,
+  PenSquare,
   Phone,
   Play,
   Plus,
@@ -22,13 +25,17 @@ import {
 import {
   AMHARIC_NUMBERS,
   ARADA_NICKNAMES,
+  BINGO_COLUMN_THEMES,
   BINGO_LETTERS,
   LETTER_RANGES,
   PATTERN_OPTIONS,
+  getBingoColumnTheme,
   getLetterForNumber,
 } from '../data/constants';
 import {
   AppSettings,
+  BingoColumnThemeId,
+  BingoLetter,
   DerashRoundingMode,
   GamePhase,
   ThemePreset,
@@ -83,6 +90,9 @@ interface CallerBoardProps {
   shuffleCommitHash?: string;
   onUndoLastBall?: () => void;
   onOpenShuffleProof?: () => void;
+  onChangeColumnTheme?: (id: BingoColumnThemeId) => void;
+  onChangePattern?: (mode: WinPatternMode) => void;
+  onOpenCardEditor?: () => void;
 }
 
 export const CallerBoard: React.FC<CallerBoardProps> = ({
@@ -128,12 +138,67 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
   shuffleCommitHash,
   onUndoLastBall,
   onOpenShuffleProof,
+  onChangeColumnTheme,
+  onChangePattern,
+  onOpenCardEditor,
 }) => {
   const isDark = settings.colorMode === 'dark';
   const t = getTranslations(settings.language);
   const calledSet = new Set(calledNumbers);
   const currentBall = calledNumbers.length > 0 ? calledNumbers[calledNumbers.length - 1] : null;
   const lastFive = calledNumbers.slice(-6, -1).reverse();
+  const [columnFilter, setColumnFilter] = useState<'ALL' | BingoLetter>('ALL');
+  const colTheme = getBingoColumnTheme(settings.bingoColumnTheme);
+
+  const getBallInlineStyle = (
+    letter: BingoLetter,
+    isLatest: boolean,
+    isCalled: boolean,
+  ): React.CSSProperties | undefined => {
+    if (isLatest) {
+      if (colTheme.latestBg) {
+        return {
+          background: colTheme.latestBg,
+          color: colTheme.latestText ?? '#0f172a',
+          boxShadow: colTheme.latestShadow,
+        };
+      }
+      return undefined;
+    }
+    if (isCalled) {
+      const s = colTheme.letters[letter];
+      return {
+        background: s.calledBg,
+        color: s.calledText,
+        boxShadow: s.calledShadow,
+      };
+    }
+    if (isDark && colTheme.idleDarkBg) {
+      return {
+        background: colTheme.idleDarkBg,
+        border: `1px solid ${colTheme.letters[letter].accentHex}33`,
+      };
+    }
+    if (!isDark && colTheme.idleLightBg) {
+      return {
+        background: colTheme.idleLightBg,
+        border: `1px solid ${colTheme.letters[letter].accentHex}38`,
+      };
+    }
+    return undefined;
+  };
+
+  const filteredColumnNumbers =
+    columnFilter === 'ALL'
+      ? []
+      : (() => {
+          const [start, end] = LETTER_RANGES[columnFilter];
+          return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+        })();
+  const filteredCalledNumbers =
+    columnFilter === 'ALL'
+      ? calledNumbers
+      : filteredColumnNumbers.filter((n) => calledSet.has(n));
 
   // Smooth 3D tumbler rolling physics state triggered right before each new ball settles
   const [tumblingBall, setTumblingBall] = useState<number | null>(null);
@@ -201,13 +266,25 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
 
   const bgStyle: React.CSSProperties =
     settings.themeId === 'custom' && settings.customBgDataUrl
-      ? { backgroundImage: `url(${settings.customBgDataUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-      : theme.image
-        ? { backgroundImage: `url(${theme.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-        : { backgroundColor: theme.solidColor || (isDark ? '#0b1120' : '#f4f6f9') };
+      ? {
+          backgroundImage: `url(${settings.customBgDataUrl})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : theme.syncsWithBalls
+        ? { background: isDark ? colTheme.stageBg : colTheme.idleLightBg }
+        : theme.gradientBg
+          ? { background: theme.gradientBg }
+          : theme.image
+            ? {
+                backgroundImage: `url(${theme.image})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : { backgroundColor: theme.solidColor || (isDark ? '#0f1218' : '#f4f6f9') };
 
   const panelClass = isDark
-    ? 'border-white/12 bg-slate-950/70 text-white backdrop-blur-md'
+    ? 'border-white/12 bg-slate-950/65 text-white backdrop-blur-md'
     : 'border-slate-900/12 bg-white/85 text-slate-900 backdrop-blur-md shadow-sm';
 
   const mutedText = isDark ? 'text-slate-300' : 'text-slate-600';
@@ -215,11 +292,11 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
 
   return (
     <div
-      className="relative flex flex-1 flex-col overflow-x-hidden lg:h-[calc(100vh-53px)] lg:overflow-hidden"
+      className="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto lg:min-h-[calc(100vh-53px)]"
       style={bgStyle}
     >
       {/* Calibrated readability scrim */}
-      {theme.scrim !== 'none' && (
+      {theme.scrim !== 'none' && !theme.syncsWithBalls && !theme.gradientBg && (
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -429,8 +506,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                         : ''
                   }`}
                   style={{
-                    background:
-                      'conic-gradient(from 0deg, #f59e0b, #fef08a, #b45309, #fbbf24, #d97706, #f59e0b)',
+                    background: colTheme.haloGradient,
                     padding: '5px',
                   }}
                 >
@@ -438,6 +514,11 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                 </div>
                 <div
                   key={isTumbling ? `roll-${dropSeq}` : `settle-${dropSeq}-${currentBall ?? 'idle'}`}
+                  style={
+                    displayedBall && !isTumbling
+                      ? getBallInlineStyle(getLetterForNumber(displayedBall), false, true)
+                      : undefined
+                  }
                   className={`relative z-10 flex h-[92px] w-[92px] sm:h-[98px] sm:w-[98px] flex-col items-center justify-center rounded-full text-white ${
                     displayedBall
                       ? isTumbling
@@ -529,15 +610,22 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   </span>
                   {Array.from({ length: 5 }, (_, idx) => {
                     const num = lastFive[idx];
-                    return num ? (
+                    const numLetter = num ? getLetterForNumber(num) : null;
+                    return num && numLetter ? (
                       <div
                         key={`last-${dropSeq}-${num}-${idx}`}
-                        style={{ animationDelay: `${idx * 55}ms` }}
-                        title={`${getLetterForNumber(num)}-${num}`}
+                        style={{
+                          animationDelay: `${idx * 55}ms`,
+                          boxShadow: `0 0 0 2px ${colTheme.letters[numLetter].accentHex}88, 0 4px 10px rgba(0,0,0,0.35)`,
+                        }}
+                        title={`${numLetter}-${num}`}
                         className="animate-recent-roll bingo-ball-idle-dark relative z-10 flex h-9 w-9 xl:h-10 xl:w-10 shrink-0 flex-col items-center justify-center rounded-full text-white shadow-md"
                       >
-                        <span className="text-[8px] font-bold text-amber-300 leading-none">
-                          {getLetterForNumber(num)}
+                        <span
+                          className="text-[8px] font-black leading-none"
+                          style={{ color: colTheme.letters[numLetter].accentHex }}
+                        >
+                          {numLetter}
                         </span>
                         <span className="font-mono-num text-xs font-bold leading-tight">{num}</span>
                       </div>
@@ -789,106 +877,351 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
         </div>
 
         {/* Full 75-Number Master Board — ZERO sideways scroll on phone, laptop, AND TV */}
-        <div className={`flex flex-1 flex-col rounded-2xl border p-2.5 sm:p-3.5 lg:min-h-0 ${panelClass}`}>
-          {/* Mobile / Portrait vertical 5-column board (no horizontal scroll!) */}
-          <div className="grid grid-cols-5 gap-1.5 lg:hidden">
-            {BINGO_LETTERS.map((letter) => {
-              const [start, end] = LETTER_RANGES[letter];
-              const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
-              return (
-                <div key={`mob-col-${letter}`} className="flex flex-col gap-1">
-                  <div className="flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-lg font-black text-slate-950 shadow-sm">
-                    {letter}
-                  </div>
-                  {nums.map((num) => {
-                    const isCalled = calledSet.has(num);
-                    const isLatest = currentBall === num;
+        <div className={`flex flex-1 flex-col gap-2 rounded-2xl border p-2.5 sm:p-3.5 lg:min-h-0 ${panelClass}`}>
+          {/* Quick Board Toolbar: Column Filter + Color Theme + Pattern + Edit Card */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold ${
+                  isDark
+                    ? 'border-white/15 bg-slate-900/75 text-slate-200'
+                    : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <select
+                  aria-label="Filter called numbers by letter column"
+                  value={columnFilter}
+                  onChange={(e) => setColumnFilter(e.target.value as 'ALL' | BingoLetter)}
+                  className="bg-transparent text-xs font-extrabold outline-none cursor-pointer"
+                >
+                  <option value="ALL" className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}>
+                    All Columns (B-I-N-G-O)
+                  </option>
+                  {BINGO_LETTERS.map((letter) => {
+                    const [start, end] = LETTER_RANGES[letter];
                     return (
-                      <button
-                        key={`mob-${num}`}
-                        type="button"
-                        onClick={() => {
-                          if (canManualCall && !isCalled) onManualCallNumber(num);
-                        }}
-                        disabled={!canManualCall || isCalled}
-                        className={`font-mono-num relative flex min-h-[44px] w-full items-center justify-center rounded-xl text-base font-extrabold leading-none transition ${
-                          isLatest
-                            ? 'bingo-ball-latest text-slate-950'
-                            : isCalled
-                              ? 'bingo-ball-called text-white'
-                              : isDark
-                                ? 'bingo-ball-idle-dark text-slate-100'
-                                : 'bingo-ball-idle-light text-slate-900'
-                        }`}
+                      <option
+                        key={letter}
+                        value={letter}
+                        className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
                       >
-                        {num}
-                      </button>
+                        {letter} ({start}–{end})
+                      </option>
                     );
                   })}
-                </div>
-              );
-            })}
+                </select>
+              </label>
+
+              <span
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 font-mono-num text-xs font-extrabold ${
+                  isDark ? 'bg-white/8 text-slate-200' : 'bg-slate-100 text-slate-700'
+                }`}
+                style={
+                  columnFilter !== 'ALL'
+                    ? {
+                        background: colTheme.letters[columnFilter].chipBg,
+                        border: `1px solid ${colTheme.letters[columnFilter].accentHex}66`,
+                      }
+                    : undefined
+                }
+              >
+                {columnFilter === 'ALL'
+                  ? `${calledNumbers.length}/75 called`
+                  : `${columnFilter} · ${filteredCalledNumbers.length}/15 called`}
+              </span>
+
+              {columnFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setColumnFilter('ALL')}
+                  className={`inline-flex min-h-[34px] items-center rounded-lg border px-2.5 text-xs font-bold transition cursor-pointer ${
+                    isDark
+                      ? 'border-white/15 bg-white/8 text-amber-300 hover:bg-white/15'
+                      : 'border-slate-300 bg-white text-amber-700 hover:bg-slate-100'
+                  }`}
+                >
+                  Show All
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onChangeColumnTheme && (
+                <label
+                  title="Switch B-I-N-G-O ball column colors"
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold ${
+                    isDark
+                      ? 'border-white/15 bg-slate-900/75 text-slate-200'
+                      : 'border-slate-300 bg-white text-slate-800'
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <select
+                    aria-label="Ball column color theme"
+                    value={colTheme.id}
+                    onChange={(e) => onChangeColumnTheme(e.target.value as BingoColumnThemeId)}
+                    className="bg-transparent text-xs font-bold outline-none cursor-pointer"
+                  >
+                    {BINGO_COLUMN_THEMES.map((preset) => (
+                      <option
+                        key={preset.id}
+                        value={preset.id}
+                        className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
+                      >
+                        {preset.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {onChangePattern && (
+                <label
+                  title={isGameActive ? 'Pattern locked while round is active' : 'Change winning pattern'}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold ${
+                    isDark
+                      ? 'border-white/15 bg-slate-900/75 text-slate-200'
+                      : 'border-slate-300 bg-white text-slate-800'
+                  } ${isGameActive ? 'opacity-65' : ''}`}
+                >
+                  <Trophy className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <select
+                    aria-label="Winning pattern"
+                    value={patternMode}
+                    disabled={isGameActive || !canOperate}
+                    onChange={(e) => onChangePattern(e.target.value as WinPatternMode)}
+                    className="bg-transparent text-xs font-bold outline-none cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {PATTERN_OPTIONS.map((p) => (
+                      <option
+                        key={p.id}
+                        value={p.id}
+                        className={isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}
+                      >
+                        {settings.language === 'am' ? p.amharic : p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {onOpenCardEditor && (
+                <button
+                  type="button"
+                  onClick={onOpenCardEditor}
+                  disabled={isGameActive}
+                  title={isGameActive ? 'Card editing locked during live round' : 'Edit or add cartela numbers'}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isDark
+                      ? 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                      : 'border-amber-400/70 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  }`}
+                >
+                  <PenSquare className="h-3.5 w-3.5 shrink-0" />
+                  <span>{settings.language === 'am' ? 'ካርቴላ አርም' : 'Edit Card'}</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Laptop / TV classic 5 × 15 landscape board (zero horizontal scroll!) */}
-          <div className="hidden lg:flex flex-1 flex-col justify-between gap-1.5 sm:gap-2 lg:min-h-0">
-            {BINGO_LETTERS.map((letter) => {
-              const [start, end] = LETTER_RANGES[letter];
-              const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
-              return (
-                <div
-                  key={letter}
-                  className="grid flex-1 grid-cols-[54px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+          {/* Focused single-column view with instant called-number verification chips */}
+          {columnFilter !== 'ALL' ? (
+            <div className="flex flex-1 flex-col gap-3 lg:min-h-0">
+              <div
+                className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 ${
+                  isDark ? 'border-white/10 bg-slate-900/55' : 'border-slate-200 bg-slate-50/90'
+                }`}
+              >
+                <span
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base font-black shadow"
+                  style={{
+                    background: colTheme.letters[columnFilter].headerBg,
+                    color: colTheme.letters[columnFilter].headerText,
+                  }}
                 >
-                  {/* Row anchor letter badge */}
-                  <div className="flex h-full min-h-[44px] max-h-[78px] w-full items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-2xl xl:text-3xl font-black text-slate-950 shadow-md">
-                    {letter}
-                  </div>
-                  {nums.map((num) => {
-                    const isCalled = calledSet.has(num);
-                    const isLatest = currentBall === num;
-                    return (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => {
-                          if (canManualCall && !isCalled) onManualCallNumber(num);
-                        }}
-                        disabled={!canManualCall || isCalled}
-                        title={
-                          isGameActive
-                            ? isCalled
-                              ? `${letter}-${num} already called`
-                              : canManualCall
-                                ? `Click to manually call ${letter}-${num} (requires confirmation)`
-                                : 'Manual calling is disabled by owner'
-                            : `Start a game to draw ${letter}-${num}`
-                        }
-                        className={`font-mono-num relative mx-auto flex h-full w-full max-h-[78px] min-h-[44px] items-center justify-center rounded-full text-[clamp(1.05rem,1.8vw,1.75rem)] font-extrabold leading-none transition-transform duration-150 ${
-                          isLatest
-                            ? 'bingo-ball-latest scale-105 text-slate-950'
-                            : isCalled
-                              ? 'bingo-ball-called text-white'
-                              : isDark
-                                ? 'bingo-ball-idle-dark text-slate-100/95 hover:scale-105'
-                                : 'bingo-ball-idle-light text-slate-900 hover:scale-105'
-                        } ${canManualCall && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
+                  {columnFilter}
+                </span>
+                <span className={`text-xs font-bold ${mutedText}`}>Called:</span>
+                {filteredCalledNumbers.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {filteredCalledNumbers.map((num) => (
+                      <span
+                        key={`chip-${num}`}
+                        style={getBallInlineStyle(columnFilter, currentBall === num, true)}
+                        className={`font-mono-num inline-flex h-8 min-w-[2.25rem] items-center justify-center rounded-full px-2 text-sm font-black shadow-sm ${
+                          currentBall === num ? 'bingo-ball-latest text-slate-950' : 'text-white'
+                        }`}
                       >
-                        {num}
+                        {columnFilter}-{num}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className={`text-xs italic ${mutedText}`}>
+                    No {columnFilter} numbers called yet.
+                  </span>
+                )}
+              </div>
+
+              <div className="grid flex-1 grid-cols-3 gap-2 sm:grid-cols-5 lg:gap-3 lg:min-h-0">
+                {filteredColumnNumbers.map((num) => {
+                  const isCalled = calledSet.has(num);
+                  const isLatest = currentBall === num;
+                  return (
+                    <button
+                      key={`flt-${num}`}
+                      type="button"
+                      onClick={() => {
+                        if (canManualCall && !isCalled) onManualCallNumber(num);
+                      }}
+                      disabled={!canManualCall || isCalled}
+                      style={getBallInlineStyle(columnFilter, isLatest, isCalled)}
+                      className={`font-mono-num relative flex min-h-[60px] flex-col items-center justify-center rounded-2xl text-2xl sm:text-3xl font-black leading-none transition-transform duration-150 ${
+                        isLatest
+                          ? 'bingo-ball-latest scale-[1.03] text-slate-950'
+                          : isCalled
+                            ? 'bingo-ball-called text-white'
+                            : isDark
+                              ? 'bingo-ball-idle-dark text-slate-100/95 hover:scale-[1.02]'
+                              : 'bingo-ball-idle-light text-slate-900 hover:scale-[1.02]'
+                      } ${canManualCall && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
+                      <span
+                        className="text-[11px] font-bold opacity-80 leading-none mb-0.5"
+                        style={
+                          !isCalled && !isLatest
+                            ? { color: colTheme.letters[columnFilter].accentHex }
+                            : undefined
+                        }
+                      >
+                        {columnFilter}
+                      </span>
+                      <span>{num}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile / Portrait vertical 5-column board (no horizontal scroll!) */}
+              <div className="grid grid-cols-5 gap-1.5 lg:hidden">
+                {BINGO_LETTERS.map((letter) => {
+                  const [start, end] = LETTER_RANGES[letter];
+                  const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+                  const letterStyle = colTheme.letters[letter];
+                  return (
+                    <div key={`mob-col-${letter}`} className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setColumnFilter(letter)}
+                        title={`Filter to ${letter} column`}
+                        style={{ background: letterStyle.headerBg, color: letterStyle.headerText }}
+                        className="flex min-h-[44px] items-center justify-center rounded-xl text-lg font-black shadow-sm cursor-pointer"
+                      >
+                        {letter}
                       </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+                      {nums.map((num) => {
+                        const isCalled = calledSet.has(num);
+                        const isLatest = currentBall === num;
+                        return (
+                          <button
+                            key={`mob-${num}`}
+                            type="button"
+                            onClick={() => {
+                              if (canManualCall && !isCalled) onManualCallNumber(num);
+                            }}
+                            disabled={!canManualCall || isCalled}
+                            style={getBallInlineStyle(letter, isLatest, isCalled)}
+                            className={`font-mono-num relative flex min-h-[44px] w-full items-center justify-center rounded-xl text-base font-extrabold leading-none transition ${
+                              isLatest
+                                ? 'bingo-ball-latest text-slate-950'
+                                : isCalled
+                                  ? 'bingo-ball-called text-white'
+                                  : isDark
+                                    ? 'bingo-ball-idle-dark text-slate-100'
+                                    : 'bingo-ball-idle-light text-slate-900'
+                            }`}
+                          >
+                            {num}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Laptop / TV classic 5 × 15 landscape board (zero horizontal scroll!) */}
+              <div className="hidden lg:flex flex-1 flex-col justify-between gap-1.5 sm:gap-2 lg:min-h-0">
+                {BINGO_LETTERS.map((letter) => {
+                  const [start, end] = LETTER_RANGES[letter];
+                  const nums = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+                  const letterStyle = colTheme.letters[letter];
+                  return (
+                    <div
+                      key={letter}
+                      className="grid flex-1 grid-cols-[54px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+                    >
+                      {/* Row anchor letter badge — click to filter to this column */}
+                      <button
+                        type="button"
+                        onClick={() => setColumnFilter(letter)}
+                        title={`Click to filter to ${letter} (${start}–${end})`}
+                        style={{ background: letterStyle.headerBg, color: letterStyle.headerText }}
+                        className="mx-auto flex aspect-square max-h-[70px] w-full items-center justify-center rounded-xl text-2xl xl:text-3xl font-black shadow-md transition hover:brightness-110 cursor-pointer"
+                      >
+                        {letter}
+                      </button>
+                      {nums.map((num) => {
+                        const isCalled = calledSet.has(num);
+                        const isLatest = currentBall === num;
+                        return (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => {
+                              if (canManualCall && !isCalled) onManualCallNumber(num);
+                            }}
+                            disabled={!canManualCall || isCalled}
+                            style={getBallInlineStyle(letter, isLatest, isCalled)}
+                            title={
+                              isGameActive
+                                ? isCalled
+                                  ? `${letter}-${num} already called`
+                                  : canManualCall
+                                    ? `Click to manually call ${letter}-${num} (requires confirmation)`
+                                    : 'Manual calling is disabled by owner'
+                                : `Start a game to draw ${letter}-${num}`
+                            }
+                            className={`font-mono-num relative mx-auto flex aspect-square w-full max-h-[70px] max-w-[70px] items-center justify-center rounded-full text-[clamp(1rem,1.6vw,1.65rem)] font-extrabold leading-none transition-transform duration-150 ${
+                              isLatest
+                                ? 'bingo-ball-latest scale-105 text-slate-950'
+                                : isCalled
+                                  ? 'bingo-ball-called text-white'
+                                  : isDark
+                                    ? 'bingo-ball-idle-dark text-slate-100/95 hover:scale-105'
+                                    : 'bingo-ball-idle-light text-slate-900 hover:scale-105'
+                            } ${canManualCall && !isCalled ? 'cursor-pointer' : 'cursor-default'}`}
+                          >
+                            {num}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
       {/* Realistic 3D Spherical Glass & Brass Lottery Drum Shuffling Overlay */}
       {phase === 'SHUFFLING' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/82 p-4 backdrop-blur-md"
           style={{
             backgroundImage:
               'radial-gradient(circle at 50% 42%, rgba(245,158,11,0.22) 0%, rgba(15,23,42,0.86) 52%, rgba(2,6,23,0.96) 100%)',

@@ -2058,6 +2058,22 @@ export default function App() {
             shuffleCommitHash={shuffleCommitHash}
             onUndoLastBall={handleUndoLastBall}
             onOpenShuffleProof={() => setShuffleProofOpen(true)}
+            onChangeColumnTheme={(id) => handleUpdateSettings({ bingoColumnTheme: id })}
+            onChangePattern={(mode) => {
+              if (!canEditDeckOrRules(activeUser.role, phase)) {
+                notify('Winning pattern can only be changed between rounds.', 'warning');
+                return;
+              }
+              setPatternMode(mode);
+              handleUpdateSettings({ defaultPatternMode: mode });
+            }}
+            onOpenCardEditor={() => {
+              if (!canEditDeckOrRules(activeUser.role, phase)) {
+                notify('Deck editing is locked during active rounds (owner only).', 'warning');
+                return;
+              }
+              setEditorOpen(true);
+            }}
           />
         )}
 
@@ -2077,11 +2093,14 @@ export default function App() {
               hallCity={settings.hallCity || ''}
               hallAddress={settings.hallAddress || ''}
               contactPhone={settings.contactPhone || ''}
+              hallId={hallId}
+              exportedBy={activeUser.displayName || activeUser.username}
               deductionPercent={settings.deductionPercent}
               remainingBalance={activeUser.balance}
               canEditSettings={isOwnerRole(activeUser.role)}
               isRoundActive={isRoundActivePhase(phase)}
               onUpdatePercent={(nextPercent) => handleUpdateSettings({ deductionPercent: nextPercent })}
+              onNotify={notify}
               onClearRounds={() => {
                 if (!isOwnerRole(activeUser.role)) {
                   notify('Only the hall owner can clear report history.', 'error');
@@ -2365,6 +2384,7 @@ export default function App() {
             liveWinners={liveWinners}
             lastThreeRoundBallSet={lastThreeRoundBallSet}
             onCopyTvLink={handleCopyTvLink}
+            onChangeColumnTheme={(id) => handleUpdateSettings({ bingoColumnTheme: id })}
             onExit={() => setTvDisplayOpen(false)}
           />
         )}

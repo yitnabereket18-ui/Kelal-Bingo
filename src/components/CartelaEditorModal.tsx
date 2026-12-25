@@ -122,10 +122,10 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
   const existsInDeck = deck.some((c) => c.id === cardId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm">
+      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-6 py-4">
           <div>
             <h2 className="text-lg font-extrabold">Visual Cartela Editor</h2>
             <p className="text-xs text-[var(--fg-muted)]">
@@ -142,7 +142,7 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Card navigator */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -278,7 +278,7 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface-raised)] px-6 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--surface-raised)] px-6 py-3.5">
           <button
             type="button"
             onClick={onClose}

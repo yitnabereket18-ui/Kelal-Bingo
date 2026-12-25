@@ -224,7 +224,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !acceptedState) onClose();
       }}
@@ -233,7 +233,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         triggerKey={winBurstKey}
         intensity={acceptedState ? 'celebration' : 'normal'}
       />
-      <div className="relative z-10 flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+      <div className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Celebratory Acceptance Overlay with Floating Winner Card Badges */}
         {acceptedState && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 overflow-hidden bg-slate-950/84 p-6 text-center backdrop-blur-sm animate-win-gold">

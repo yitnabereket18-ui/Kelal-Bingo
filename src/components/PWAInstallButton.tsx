@@ -45,8 +45,8 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'settings' }> = 
         </button>
 
         {showGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--fg)] shadow-2xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-4 backdrop-blur-sm">
+            <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--fg)] shadow-2xl">
               <div className="flex items-start justify-between gap-4">
                 <h3 className="text-lg font-bold">Install Kelal Bingo on Your Device</h3>
                 <button

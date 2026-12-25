@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Download, Printer, ShieldCheck, Trash2 } from 'lucide-react';
+import { Calendar, Download, FileCheck2, Printer, ShieldCheck, Trash2 } from 'lucide-react';
 import { RoundRecord } from '../types/bingo';
 import { formatPercentDecimal, parsePercentInput } from '../utils/gameRules';
 import { AppLang, getTranslations } from '../utils/i18n';
 import { downloadTextFile } from '../utils/packageCrypto';
+import { exportSignedAuditReceiptPdf } from '../utils/signedReceiptPdf';
 import { getTodayDateKey } from '../utils/storage';
 import { ShuffleProofModal } from './RoundActionModals';
 
@@ -15,11 +16,14 @@ interface ReportsViewProps {
   hallCity?: string;
   hallAddress?: string;
   contactPhone?: string;
+  hallId?: string;
+  exportedBy?: string;
   deductionPercent?: number;
   remainingBalance?: number;
   canEditSettings?: boolean;
   isRoundActive?: boolean;
   onUpdatePercent?: (nextPercent: number) => void;
+  onNotify?: (msg: string, tone?: 'success' | 'info' | 'warning' | 'error') => void;
   onClearRounds: () => void;
 }
 
@@ -31,11 +35,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   hallCity = '',
   hallAddress = '',
   contactPhone = '',
+  hallId,
+  exportedBy,
   deductionPercent = 20,
   remainingBalance,
   canEditSettings = false,
   isRoundActive = false,
   onUpdatePercent,
+  onNotify,
   onClearRounds,
 }) => {
   const t = getTranslations(language);
@@ -44,6 +51,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [proofRound, setProofRound] = useState<RoundRecord | null>(null);
   const [percentDraft, setPercentDraft] = useState<string>(formatPercentDecimal(deductionPercent));
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [lastReceiptHash, setLastReceiptHash] = useState<string | null>(null);
 
   useEffect(() => {
     setPercentDraft(formatPercentDecimal(deductionPercent));
@@ -159,6 +168,35 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     window.print();
   };
 
+  const handleExportSignedPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const res = await exportSignedAuditReceiptPdf({
+        rounds: filtered,
+        hallName,
+        hallCity,
+        hallAddress,
+        contactPhone,
+        hallId,
+        periodLabel: reportPeriodLabel,
+        deductionPercent,
+        remainingBalance,
+        exportedBy,
+      });
+      setLastReceiptHash(res.receiptHash);
+      onNotify?.(
+        `Signed PDF saved (${res.receiptHash.slice(0, 10)}...)`,
+        'success',
+      );
+    } catch (err) {
+      console.error('Failed to export signed PDF receipt:', err);
+      onNotify?.('Could not generate signed PDF receipt.', 'error');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div
       id="printable-daily-close"
@@ -225,6 +263,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           <button
             type="button"
+            onClick={handleExportSignedPdf}
+            disabled={exportingPdf || filtered.length === 0}
+            title="Download a SHA-256 and HMAC-signed PDF receipt of all rounds, audit logs, and payout splits"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-40 cursor-pointer whitespace-nowrap shadow-sm"
+          >
+            <FileCheck2 className="h-4 w-4" />
+            {exportingPdf ? 'Signing PDF...' : 'Signed PDF'}
+          </button>
+
+          <button
+            type="button"
             onClick={exportCsv}
             disabled={filtered.length === 0}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-white hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
@@ -234,6 +283,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {lastReceiptHash && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 print:hidden">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              Signed PDF receipt exported · SHA-256:{' '}
+              <code className="font-mono-num font-bold">{lastReceiptHash.slice(0, 18)}...</code>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLastReceiptHash(null)}
+            className="text-xs font-bold underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Hall Summary Bar (matches traditional Bingo hall account strip with inline editable Percent) */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">

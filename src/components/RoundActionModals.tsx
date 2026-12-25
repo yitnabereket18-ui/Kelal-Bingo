@@ -52,13 +52,13 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-red-500/40 bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+      <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-red-500/40 bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
             <AlertTriangle className="h-5 w-5" />
             <h2 className="text-base font-extrabold">Cancel Round #{roundNumber}</h2>
@@ -73,7 +73,7 @@ export const CancelRoundModal: React.FC<CancelRoundModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto space-y-4 p-5">
           <div
             className={`rounded-xl border p-3.5 text-xs space-y-1 ${
               eligible
@@ -154,13 +154,13 @@ export const ManualCallConfirmModal: React.FC<ManualCallConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-amber-500/40 bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+      <div className="flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
             <Hand className="h-5 w-5" />
             <h2 className="text-base font-extrabold">Confirm Manual Ball Call</h2>
@@ -175,7 +175,7 @@ export const ManualCallConfirmModal: React.FC<ManualCallConfirmModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-4 p-5 text-center">
+        <div className="flex-1 overflow-y-auto space-y-4 p-5 text-center">
           <div className="mx-auto flex h-20 w-20 flex-col items-center justify-center rounded-full bg-amber-500 text-slate-950 shadow-lg">
             <span className="text-xs font-extrabold">{letter}</span>
             <span className="font-mono-num text-3xl font-black leading-none">{ballNumber}</span>
@@ -243,12 +243,12 @@ export const ShuffleProofModal: React.FC<ShuffleProofModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-500" />
