@@ -391,6 +391,102 @@ body {
   will-change: transform, opacity;
 }
 
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes winnerCardReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes winnerOverlayIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes winnerRingPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes cssConfettiFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.7);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(calc(var(--confetti-dx, 0px) * 0.2), 18px, 0) rotate(90deg) scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-dx, 0px), var(--confetti-dy, 360px), 0)
+      rotate(var(--confetti-rot, 540deg)) scale(0.85);
+  }
+}
+
+.animate-modal-pop-in {
+  animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-winner-card-reveal {
+  animation: winnerCardReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-winner-overlay-in {
+  animation: winnerOverlayIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-winner-ring-pulse {
+  animation: winnerRingPulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.css-confetti-piece {
+  position: absolute;
+  top: -12px;
+  pointer-events: none;
+  animation: cssConfettiFall var(--confetti-dur, 2.2s) cubic-bezier(0.22, 0.61, 0.36, 1)
+    var(--confetti-delay, 0ms) infinite both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ball-pop,
   .animate-halo-spin,
@@ -409,6 +505,11 @@ body {
   .animate-hot-ball-glow,
   .animate-rail-sweep,
   .animate-float-badge,
+  .animate-modal-pop-in,
+  .animate-winner-card-reveal,
+  .animate-winner-overlay-in,
+  .animate-winner-ring-pulse,
+  .css-confetti-piece,
   .eq-bar-voice,
   .eq-bar-ambience {
     animation: none !important;

@@ -7,6 +7,29 @@ import { getBlockedCardReason, isCardBlocked } from '../utils/cartelaDeck';
 import { AppLang, getTranslations } from '../utils/i18n';
 import { ConfettiBurst } from './ConfettiBurst';
 
+const CSS_CONFETTI_PIECES = Array.from({ length: 32 }, (_, idx) => {
+  const colors = ['#f59e0b', '#fbbf24', '#10b981', '#34d399', '#ef4444', '#38bdf8', '#f472b6', '#ffffff'];
+  const shapes: Array<'ribbon' | 'square' | 'dot'> = ['ribbon', 'square', 'dot'];
+  const shape = shapes[idx % shapes.length];
+  const left = 4 + ((idx * 29) % 92);
+  const dx = ((idx % 2 === 0 ? 1 : -1) * (16 + ((idx * 17) % 58)));
+  const dy = 260 + ((idx * 31) % 240);
+  const rot = (idx % 2 === 0 ? 1 : -1) * (360 + ((idx * 47) % 420));
+  const dur = 1.9 + ((idx * 13) % 11) * 0.14;
+  const delay = (idx * 65) % 950;
+  return {
+    id: idx,
+    color: colors[idx % colors.length],
+    shape,
+    left: `${left}%`,
+    dx: `${dx}px`,
+    dy: `${dy}px`,
+    rot: `${rot}deg`,
+    dur: `${dur.toFixed(2)}s`,
+    delay: `${delay}ms`,
+  };
+});
+
 interface WinnerCheckerModalProps {
   open: boolean;
   activeCards: Cartela[];
@@ -233,10 +256,37 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         triggerKey={winBurstKey}
         intensity={acceptedState ? 'celebration' : 'normal'}
       />
-      <div className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
-        {/* Celebratory Acceptance Overlay with Floating Winner Card Badges */}
+      <div className="animate-modal-pop-in relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        {/* Celebratory Acceptance Overlay with CSS Particle Confetti & Floating Winner Card Badges */}
         {acceptedState && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 overflow-hidden bg-slate-950/84 p-6 text-center backdrop-blur-sm animate-win-gold">
+          <div className="animate-winner-overlay-in absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 overflow-hidden bg-slate-950/84 p-6 text-center backdrop-blur-sm animate-win-gold">
+            {/* Pure CSS GPU-accelerated particle confetti shower */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+              {CSS_CONFETTI_PIECES.map((piece) => (
+                <span
+                  key={`acc-css-c-${piece.id}`}
+                  className={`css-confetti-piece ${
+                    piece.shape === 'ribbon'
+                      ? 'h-3.5 w-1.5 rounded-full'
+                      : piece.shape === 'square'
+                        ? 'h-2.5 w-2.5 rounded-[2px]'
+                        : 'h-2 w-2 rounded-full'
+                  }`}
+                  style={
+                    {
+                      left: piece.left,
+                      backgroundColor: piece.color,
+                      boxShadow: `0 0 8px ${piece.color}88`,
+                      '--confetti-dx': piece.dx,
+                      '--confetti-dy': piece.dy,
+                      '--confetti-rot': piece.rot,
+                      '--confetti-dur': piece.dur,
+                      '--confetti-delay': piece.delay,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </div>
             {/* Floating winner card badges */}
             <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
               {acceptedState.winners.slice(0, 4).map((w, idx) => {
@@ -279,8 +329,14 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
               </div>
             </div>
 
-            <div className="relative z-10 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-emerald-500 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.7)] animate-bounce">
-              <Trophy className="h-10 w-10" />
+            <div className="relative z-10 flex h-20 w-20 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="animate-winner-ring-pulse absolute inset-0 rounded-full border-4 border-amber-300"
+              />
+              <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-emerald-500 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.7)] animate-bounce">
+                <Trophy className="h-10 w-10" />
+              </div>
             </div>
             <div className="relative z-10">
               <div className="text-3xl sm:text-4xl font-black tracking-wide text-amber-300 drop-shadow">
@@ -447,7 +503,8 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           {/* Result card — Large clear card + highlighted line + bilingual message */}
           {result && checkedCard && (
             <div
-              className={`rounded-2xl border-2 p-5 transition-all ${
+              key={`res-${result.cardId}-${result.isWinner ? 'win' : 'no'}`}
+              className={`animate-winner-card-reveal relative overflow-hidden rounded-2xl border-2 p-5 transition-all ${
                 result.isWinner
                   ? 'animate-win-gold border-emerald-500 bg-emerald-500/15'
                   : result.invalidClaimReason === 'missed_ball'
@@ -455,7 +512,35 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                     : 'border-red-500/50 bg-red-500/8'
               }`}
             >
-              <div className="mb-4 flex items-start gap-3">
+              {result.isWinner && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                  {CSS_CONFETTI_PIECES.slice(0, 14).map((piece) => (
+                    <span
+                      key={`card-css-c-${piece.id}`}
+                      className={`css-confetti-piece ${
+                        piece.shape === 'ribbon'
+                          ? 'h-3 w-1 rounded-full'
+                          : piece.shape === 'square'
+                            ? 'h-2 w-2 rounded-[2px]'
+                            : 'h-1.5 w-1.5 rounded-full'
+                      }`}
+                      style={
+                        {
+                          left: piece.left,
+                          backgroundColor: piece.color,
+                          opacity: 0.85,
+                          '--confetti-dx': piece.dx,
+                          '--confetti-dy': '240px',
+                          '--confetti-rot': piece.rot,
+                          '--confetti-dur': piece.dur,
+                          '--confetti-delay': piece.delay,
+                        } as React.CSSProperties
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="relative z-10 mb-4 flex items-start gap-3">
                 {result.isWinner ? (
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-md">
                     <Trophy className="h-6 w-6" />
@@ -501,7 +586,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
               {/* LARGE 5x5 Visual verification grid */}
               <div
-                className={`mx-auto max-w-md rounded-2xl p-3 ${
+                className={`relative z-10 mx-auto max-w-md rounded-2xl p-3 ${
                   result.isWinner ? 'border-2 border-amber-400 bg-amber-400/15' : 'bg-[var(--surface)]/60'
                 }`}
               >

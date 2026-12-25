@@ -419,6 +419,9 @@ export function loadSettings(): AppSettings {
   if (!merged.hallName || merged.hallName.trim().toLowerCase() === 'happy bingo') {
     merged.hallName = 'Kelal Bingo';
   }
+  if (!merged.contactPhone || merged.contactPhone.replace(/\s+/g, '') === '0975900091') {
+    merged.contactPhone = '0946558060';
+  }
   return merged;
 }
 

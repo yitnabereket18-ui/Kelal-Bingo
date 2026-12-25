@@ -725,7 +725,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deductionPercent: 20,
   derashRounding: 'nearest_10',
   defaultPatternMode: 'any_line',
-  contactPhone: '0975 900 091',
+  contactPhone: '0946558060',
   hallName: 'Kelal Bingo',
   hallCity: '',
   hallAddress: '',
@@ -779,7 +779,7 @@ export const VOICE_PACKS = [
   },
   {
     id: 'custom_clips' as const,
-    name: 'Female Host',
+    name: 'Brukti ❤️',
     badge: 'Custom',
     description: 'Your uploaded or recorded MP3 clips.',
   },
