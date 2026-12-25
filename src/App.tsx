@@ -203,6 +203,14 @@ export default function App() {
   const [liveRoom, setLiveRoom] = useState<{ roomCode: string; hostSecret: string } | null>(null);
   const [liveRoomBusy, setLiveRoomBusy] = useState(false);
   const [liveRoomError, setLiveRoomError] = useState<string | null>(null);
+  const [lastFinishedRound, setLastFinishedRound] = useState<{
+    roundNumber: number;
+    dateKey: string;
+    winningCardIds: number[];
+    winningPattern: string | null;
+    finishedAt: string;
+  } | null>(null);
+  const acceptedAnnouncedRef = useRef(false);
 
   // Sync URL hash for #/admin, #tv, #/watch/:room, and #/card/:id
   useEffect(() => {
@@ -764,6 +772,8 @@ export default function App() {
           hallLogoDataUrl: settings.customLogoDataUrl,
           phase,
           roundNumber,
+          roundDate: getTodayDateKey(),
+          roundStartedAt: startedAt,
           calledNumbers,
           selectedCount: selectedCartelaIds.length,
           stakePerCard,
@@ -771,6 +781,7 @@ export default function App() {
           patternMode,
           winningCardIds: liveWinners.map((w) => w.cardId),
           winningPattern: liveWinners[0]?.patternName || null,
+          lastFinishedRound,
           showAmharicNicknames: settings.showAmharicNicknames,
         }),
       }).catch(() => {});
@@ -783,12 +794,14 @@ export default function App() {
     settings.showAmharicNicknames,
     phase,
     roundNumber,
+    startedAt,
     calledNumbers,
     selectedCartelaIds.length,
     stakePerCard,
     roundDeductionPct,
     patternMode,
     liveWinners,
+    lastFinishedRound,
   ]);
 
   const updateUser = useCallback(
@@ -1355,7 +1368,7 @@ export default function App() {
     notify(`Undid manual ball ${lastBall} (logged)`, 'info');
   };
 
-  const clearRoundRuntimeState = () => {
+  const clearRoundRuntimeState = (preserveVoice = false) => {
     if (startShuffleTimerRef.current) {
       window.clearTimeout(startShuffleTimerRef.current);
       startShuffleTimerRef.current = null;
@@ -1364,7 +1377,9 @@ export default function App() {
       window.clearTimeout(firstBallTimerRef.current);
       firstBallTimerRef.current = null;
     }
-    stopAllVoice();
+    if (!preserveVoice) {
+      stopAllVoice();
+    }
     lastBallDrawnAtRef.current = null;
     roundStartMsRef.current = null;
     setPhase('PRE_GAME');
@@ -1476,11 +1491,21 @@ export default function App() {
     setSessionPot((p) => p + econ.totalPot);
     setSessionHouseIncome((h) => h + econ.houseIncome);
 
+    setLastFinishedRound({
+      roundNumber,
+      dateKey: record.dateKey,
+      winningCardIds,
+      winningPattern: record.winningPattern || null,
+      finishedAt: nowIso,
+    });
     setWinnerOpen(false);
-    clearRoundRuntimeState();
+    clearRoundRuntimeState(true);
     setRoundNumber((n) => n + 1);
-    // Announce "ይህ ካርቴላ አሸንፏል" AFTER clearing runtime state so stopAllVoice() does not cut it off
-    announceWinnerResult(true, primary.cardId, extractAnnounceConfig(settings));
+    // Announce "ይህ ካርቴላ አሸንፏል" once per win (either via onAcceptedAnnounce or fallback here)
+    if (!acceptedAnnouncedRef.current) {
+      announceWinnerResult(true, primary.cardId, extractAnnounceConfig(settings));
+    }
+    acceptedAnnouncedRef.current = false;
     notify(
       split.payoutMode === 'split'
         ? `Good Bingo! Split across ${winningCardIds.map((id) => `#${id}`).join(', ')} (${split.payoutPerWinner.toLocaleString()} ብር each${
@@ -2179,6 +2204,10 @@ export default function App() {
           if (!res.isWinner && res.invalidClaimReason !== 'missed_ball') {
             announceWinnerResult(false, res.cardId, extractAnnounceConfig(settings));
           }
+        }}
+        onAcceptedAnnounce={(primaryCardId) => {
+          acceptedAnnouncedRef.current = true;
+          announceWinnerResult(true, primaryCardId, extractAnnounceConfig(settings));
         }}
         onAcceptWinner={handleAcceptWinner}
       />

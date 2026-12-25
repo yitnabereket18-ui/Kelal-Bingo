@@ -374,19 +374,38 @@ function hallShortId(hallId: string): string {
 // ---------------------------------------------------------------------------
 // 3. Host-Locked Read-Only Live Spectator Rooms (In-Memory, Bounded + TTL)
 // ---------------------------------------------------------------------------
+interface LastFinishedRoundSummary {
+  roundNumber: number;
+  dateKey: string;
+  winningCardIds: number[];
+  winningPattern: string | null;
+  finishedAt: string;
+}
+
 interface LiveRoomSnapshot {
   roomCode: string;
   hallName: string;
   hallLogoDataUrl: string | null;
   phase: 'PRE_GAME' | 'SHUFFLING' | 'RUNNING' | 'PAUSED' | 'WINNER_SHOWN';
   roundNumber: number;
+  roundDate: string;
+  roundStartedAt: string | null;
   calledNumbers: number[];
   selectedCount: number;
   stakePerCard: number;
   deductionPercent: number;
-  patternMode: 'any_line' | 'line_or_corners' | 'full_house';
+  patternMode:
+    | 'any_line'
+    | 'two_lines'
+    | 'four_corners'
+    | 'x_pattern'
+    | 't_pattern'
+    | 'plus_pattern'
+    | 'line_or_corners'
+    | 'full_house';
   winningCardIds: number[];
   winningPattern: string | null;
+  lastFinishedRound: LastFinishedRoundSummary | null;
   showAmharicNicknames: boolean;
   updatedAt: string;
 }
@@ -840,12 +859,15 @@ async function startServer() {
         : null;
 
     const now = Date.now();
+    const nowIso = new Date(now).toISOString();
     const snapshot: LiveRoomSnapshot = {
       roomCode,
       hallName,
       hallLogoDataUrl,
       phase: 'PRE_GAME',
       roundNumber: 1,
+      roundDate: nowIso.slice(0, 10),
+      roundStartedAt: null,
       calledNumbers: [],
       selectedCount: 0,
       stakePerCard: 0,
@@ -853,8 +875,9 @@ async function startServer() {
       patternMode: 'any_line',
       winningCardIds: [],
       winningPattern: null,
+      lastFinishedRound: null,
       showAmharicNicknames: true,
-      updatedAt: new Date(now).toISOString(),
+      updatedAt: nowIso,
     };
 
     liveRooms.set(roomCode, {
@@ -887,7 +910,16 @@ async function startServer() {
     }
 
     const allowedPhases = new Set(['PRE_GAME', 'SHUFFLING', 'RUNNING', 'PAUSED', 'WINNER_SHOWN']);
-    const allowedPatterns = new Set(['any_line', 'line_or_corners', 'full_house']);
+    const allowedPatterns = new Set([
+      'any_line',
+      'two_lines',
+      'four_corners',
+      'x_pattern',
+      't_pattern',
+      'plus_pattern',
+      'line_or_corners',
+      'full_house',
+    ]);
 
     const phase = allowedPhases.has(req.body?.phase) ? req.body.phase : rec.snapshot.phase;
     const patternMode = allowedPatterns.has(req.body?.patternMode) ? req.body.patternMode : rec.snapshot.patternMode;
@@ -911,6 +943,49 @@ async function startServer() {
         ).slice(0, 50)
       : rec.snapshot.winningCardIds;
 
+    const rawRoundDate = typeof req.body?.roundDate === 'string' ? req.body.roundDate.trim() : '';
+    const roundDate = /^\d{4}-\d{2}-\d{2}$/.test(rawRoundDate)
+      ? rawRoundDate
+      : rec.snapshot.roundDate || new Date().toISOString().slice(0, 10);
+
+    const rawStartedAt = req.body?.roundStartedAt;
+    const roundStartedAt =
+      rawStartedAt === null
+        ? null
+        : typeof rawStartedAt === 'string' && rawStartedAt.length <= 40 && !Number.isNaN(Date.parse(rawStartedAt))
+          ? rawStartedAt
+          : rec.snapshot.roundStartedAt;
+
+    let lastFinishedRound = rec.snapshot.lastFinishedRound;
+    if (req.body?.lastFinishedRound === null) {
+      lastFinishedRound = null;
+    } else if (req.body?.lastFinishedRound && typeof req.body.lastFinishedRound === 'object') {
+      const lfr = req.body.lastFinishedRound as Record<string, unknown>;
+      const lfrDate = typeof lfr.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lfr.dateKey.trim())
+        ? lfr.dateKey.trim()
+        : roundDate;
+      const lfrFinishedAt =
+        typeof lfr.finishedAt === 'string' && lfr.finishedAt.length <= 40 && !Number.isNaN(Date.parse(lfr.finishedAt))
+          ? lfr.finishedAt
+          : new Date().toISOString();
+      const lfrWinningCardIds = Array.isArray(lfr.winningCardIds)
+        ? Array.from(
+            new Set<number>(
+              lfr.winningCardIds
+                .map((n: unknown) => Number(n))
+                .filter((n: number) => Number.isInteger(n) && n >= 1 && n <= 200),
+            ),
+          ).slice(0, 50)
+        : [];
+      lastFinishedRound = {
+        roundNumber: Math.max(1, Math.min(99999, Math.round(Number(lfr.roundNumber ?? 1)))),
+        dateKey: lfrDate,
+        winningCardIds: lfrWinningCardIds,
+        winningPattern: sanitizeNote(lfr.winningPattern, 60) || null,
+        finishedAt: lfrFinishedAt,
+      };
+    }
+
     const hallName = sanitizeNote(req.body?.hallName, 60) || rec.snapshot.hallName;
     const rawLogo = req.body?.hallLogoDataUrl;
     const hallLogoDataUrl =
@@ -926,6 +1001,8 @@ async function startServer() {
       hallLogoDataUrl,
       phase,
       roundNumber: Math.max(1, Math.min(99999, Math.round(Number(req.body?.roundNumber ?? rec.snapshot.roundNumber)))),
+      roundDate,
+      roundStartedAt,
       calledNumbers,
       selectedCount: Math.max(0, Math.min(200, Math.round(Number(req.body?.selectedCount ?? rec.snapshot.selectedCount)))),
       stakePerCard: Math.max(0, Math.min(100_000, Math.round(Number(req.body?.stakePerCard ?? rec.snapshot.stakePerCard)))),
@@ -933,6 +1010,7 @@ async function startServer() {
       patternMode,
       winningCardIds,
       winningPattern: sanitizeNote(req.body?.winningPattern, 60) || null,
+      lastFinishedRound,
       showAmharicNicknames: Boolean(req.body?.showAmharicNicknames ?? rec.snapshot.showAmharicNicknames),
       updatedAt: new Date().toISOString(),
     };

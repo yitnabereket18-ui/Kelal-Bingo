@@ -149,11 +149,16 @@ export const BetModal: React.FC<BetModalProps> = ({
 
             {playerCount > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
-                  Quick-Start Stake Preset
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                    Quick Preset Stake
+                  </span>
+                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    One tap → confirm
+                  </span>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
-                  {[10, 20, 50, 100].map((amt) => (
+                  {[20, 30, 50, 100].map((amt) => (
                     <button
                       key={`fast-${amt}`}
                       type="button"
@@ -161,10 +166,10 @@ export const BetModal: React.FC<BetModalProps> = ({
                         setStake(amt);
                         setStep('confirm');
                       }}
-                      className={`font-mono-num min-h-[44px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
+                      className={`font-mono-num min-h-[46px] rounded-xl border text-sm font-extrabold transition cursor-pointer ${
                         safeStake === amt
                           ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
-                          : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500'
+                          : 'border-[var(--border)] bg-[var(--surface-raised)] hover:border-amber-500 hover:bg-amber-500/10'
                       }`}
                     >
                       {amt} ETB

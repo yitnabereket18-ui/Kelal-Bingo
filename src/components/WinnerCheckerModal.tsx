@@ -20,6 +20,7 @@ interface WinnerCheckerModalProps {
   language?: AppLang;
   onClose: () => void;
   onCheckAnnounce: (result: WinnerCheckResult) => void;
+  onAcceptedAnnounce?: (primaryCardId: number) => void;
   onAcceptWinner: (
     winners: WinnerCheckResult[],
     payoutMode: 'single' | 'split',
@@ -41,6 +42,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   language = 'en',
   onClose,
   onCheckAnnounce,
+  onAcceptedAnnounce,
   onAcceptWinner,
 }) => {
   const t = getTranslations(language);
@@ -49,6 +51,14 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [payoutMode, setPayoutMode] = useState<'single' | 'split'>('split');
   const [selectedWinIds, setSelectedWinIds] = useState<number[]>([]);
+  const [acceptedState, setAcceptedState] = useState<{
+    winners: WinnerCheckResult[];
+    payoutMode: 'single' | 'split';
+    payoutPerWinner: number;
+    allowLateOverride: boolean;
+    burstKey: string;
+  } | null>(null);
+  const acceptTimerRef = React.useRef<number | null>(null);
 
   const lastBallIndex = calledNumbers.length - 1;
   const lastBallNumber = calledNumbers.length > 0 ? calledNumbers[lastBallIndex] : null;
@@ -69,6 +79,11 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   React.useEffect(() => {
     if (open) {
+      if (acceptTimerRef.current) {
+        window.clearTimeout(acceptTimerRef.current);
+        acceptTimerRef.current = null;
+      }
+      setAcceptedState(null);
       setError(null);
       const liveIds = liveWinners.map((w) => w.cardId);
       setSelectedWinIds(liveIds.length > 0 ? liveIds : initialCardId ? [initialCardId] : []);
@@ -100,12 +115,50 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         setResult(null);
       }
     }
+    return () => {
+      if (acceptTimerRef.current) {
+        window.clearTimeout(acceptTimerRef.current);
+        acceptTimerRef.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialCardId]);
 
   if (!open) return null;
 
   const calledSet = new Set(calledNumbers);
+
+  const finalizeAccepted = (payload: {
+    winners: WinnerCheckResult[];
+    payoutMode: 'single' | 'split';
+    payoutPerWinner: number;
+    allowLateOverride: boolean;
+  }) => {
+    if (acceptTimerRef.current) {
+      window.clearTimeout(acceptTimerRef.current);
+      acceptTimerRef.current = null;
+    }
+    setAcceptedState(null);
+    onAcceptWinner(payload.winners, payload.payoutMode, payload.payoutPerWinner, payload.allowLateOverride);
+  };
+
+  const triggerAcceptCelebration = (
+    winners: WinnerCheckResult[],
+    mode: 'single' | 'split',
+    perWinner: number,
+    allowLateOverride = false,
+  ) => {
+    if (acceptedState || winners.length === 0) return;
+    const payload = { winners, payoutMode: mode, payoutPerWinner: perWinner, allowLateOverride };
+    onAcceptedAnnounce?.(winners[0].cardId);
+    setAcceptedState({
+      ...payload,
+      burstKey: `accepted-${winners.map((w) => w.cardId).join('-')}-${Date.now()}`,
+    });
+    acceptTimerRef.current = window.setTimeout(() => {
+      finalizeAccepted(payload);
+    }, 1650);
+  };
 
   const runCheck = (targetId: number) => {
     setError(null);
@@ -147,7 +200,11 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
 
   const checkedCard = result ? activeCards.find((c) => c.id === result.cardId) : null;
   const winCellSet = new Set(result?.winningCells.map(([r, c]) => `${r}-${c}`) ?? []);
-  const winBurstKey = result?.isWinner ? `${result.cardId}-${calledNumbers.length}-${open}` : false;
+  const winBurstKey = acceptedState
+    ? acceptedState.burstKey
+    : result?.isWinner
+      ? `${result.cardId}-${calledNumbers.length}-${open}`
+      : false;
 
   const hasMultipleTiedWinners = availableWinners.length > 1;
   const chosenWinners = hasMultipleTiedWinners
@@ -169,11 +226,44 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-sm"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !acceptedState) onClose();
       }}
     >
-      <ConfettiBurst triggerKey={winBurstKey} />
+      <ConfettiBurst
+        triggerKey={winBurstKey}
+        intensity={acceptedState ? 'celebration' : 'normal'}
+      />
       <div className="relative z-10 flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        {/* Celebratory Acceptance Overlay */}
+        {acceptedState && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-slate-950/82 p-6 text-center backdrop-blur-sm animate-win-gold">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-emerald-500 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.7)] animate-bounce">
+              <Trophy className="h-10 w-10" />
+            </div>
+            <div>
+              <div className="text-3xl sm:text-4xl font-black tracking-wide text-amber-300 drop-shadow">
+                ቢንጎ! BINGO!
+              </div>
+              <div className="mt-1.5 text-lg sm:text-xl font-extrabold text-white">
+                ይህ ካርቴላ አሸንፏል!
+              </div>
+              <div className="mt-2 font-mono-num text-base font-bold text-emerald-300">
+                Cartela {acceptedState.winners.map((w) => `#${w.cardId}`).join(', ')} ·{' '}
+                {acceptedState.payoutMode === 'split'
+                  ? `${acceptedState.payoutPerWinner.toLocaleString()} ብር each`
+                  : `${acceptedState.payoutPerWinner.toLocaleString()} ብር`}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => finalizeAccepted(acceptedState)}
+              className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-extrabold text-white shadow-lg hover:bg-emerald-500 cursor-pointer"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Done
+            </button>
+          </div>
+        )}
         {/* Always-visible Sticky Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -412,15 +502,16 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           {result?.invalidClaimReason === 'missed_ball' && !result.isWinner && (
             <button
               type="button"
+              disabled={Boolean(acceptedState)}
               onClick={() => {
-                onAcceptWinner(
+                triggerAcceptCelebration(
                   [{ ...result, isWinner: true, isLateClaim: true }],
                   'single',
                   winnerPayout,
                   true,
                 );
               }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-extrabold text-slate-950 shadow-lg hover:bg-amber-400 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-extrabold text-slate-950 shadow-lg hover:bg-amber-400 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="h-5 w-5" />
               {t.approveLateClaim}
@@ -429,6 +520,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
           {(result?.isWinner || chosenWinners.length > 0) && (
             <button
               type="button"
+              disabled={Boolean(acceptedState)}
               onClick={() => {
                 const finalWinners =
                   effectiveMode === 'split'
@@ -443,14 +535,14 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
                   finalWinners.length > 1
                     ? Math.floor(winnerPayout / finalWinners.length)
                     : winnerPayout;
-                onAcceptWinner(
+                triggerAcceptCelebration(
                   finalWinners,
                   finalWinners.length > 1 ? 'split' : 'single',
                   per,
                   false,
                 );
               }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-900/25 hover:bg-emerald-500 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="h-5 w-5" />
               {effectiveMode === 'split'
