@@ -367,6 +367,30 @@ body {
   will-change: transform;
 }
 
+@keyframes floatWinnerBadge {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.84) rotate(-3deg);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(0, 0px, 0) scale(1.04) rotate(2deg);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(0, -14px, 0) scale(1) rotate(-2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -28px, 0) scale(0.96) rotate(2.5deg);
+    opacity: 0.92;
+  }
+}
+
+.animate-float-badge {
+  animation: floatWinnerBadge 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ball-pop,
   .animate-halo-spin,
@@ -384,6 +408,7 @@ body {
   .animate-recent-roll,
   .animate-hot-ball-glow,
   .animate-rail-sweep,
+  .animate-float-badge,
   .eq-bar-voice,
   .eq-bar-ambience {
     animation: none !important;

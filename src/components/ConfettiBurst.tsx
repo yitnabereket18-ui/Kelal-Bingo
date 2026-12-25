@@ -25,7 +25,20 @@ interface Particle {
   shape: 'rect' | 'circle' | 'ribbon' | 'star' | 'sparkle';
 }
 
-const COLORS = ['#fbbf24', '#f59e0b', '#fef08a', '#10b981', '#34d399', '#dc2626', '#ffffff', '#38bdf8', '#f472b6'];
+const COLORS = [
+  '#fbbf24', // gold
+  '#f59e0b', // amber
+  '#fef08a', // bright lemon
+  '#10b981', // emerald
+  '#34d399', // mint
+  '#ef4444', // crimson
+  '#f97316', // coral orange
+  '#38bdf8', // sky cyan
+  '#a855f7', // royal violet
+  '#ec4899', // magenta pink
+  '#84cc16', // lime
+  '#ffffff', // sparkle white
+];
 
 function drawStar(ctx: CanvasRenderingContext2D, r: number) {
   ctx.beginPath();
@@ -81,11 +94,71 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({
     window.addEventListener('resize', handleResize);
 
     const isBig = intensity === 'celebration';
-    const total = isBig ? 230 : 150;
+    const total = isBig ? 240 : 150;
     const particles: Particle[] = [];
     const shapes: Particle['shape'][] = isBig
       ? ['rect', 'ribbon', 'circle', 'star', 'sparkle']
       : ['rect', 'ribbon', 'circle', 'star'];
+
+    const spawnFountainParticle = (side: 'left' | 'right' | 'center', idx: number, delayMs: number): Particle => {
+      const shape = shapes[idx % shapes.length];
+      if (side === 'left') {
+        const angle = (-68 + (Math.random() - 0.5) * 34) * (Math.PI / 180);
+        const speed = 13 + Math.random() * 12;
+        return {
+          x: width * 0.08 + (Math.random() - 0.5) * 24,
+          y: height * 0.96,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          w: shape === 'star' || shape === 'sparkle' ? 9 + Math.random() * 8 : 6 + Math.random() * 8,
+          h: 5 + Math.random() * 10,
+          color: COLORS[(idx + Math.floor(Math.random() * COLORS.length)) % COLORS.length],
+          rotation: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.28,
+          opacity: 1,
+          gravity: 0.24,
+          delayMs,
+          shape,
+        };
+      }
+      if (side === 'right') {
+        const angle = (-112 + (Math.random() - 0.5) * 34) * (Math.PI / 180);
+        const speed = 13 + Math.random() * 12;
+        return {
+          x: width * 0.92 + (Math.random() - 0.5) * 24,
+          y: height * 0.96,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          w: shape === 'star' || shape === 'sparkle' ? 9 + Math.random() * 8 : 6 + Math.random() * 8,
+          h: 5 + Math.random() * 10,
+          color: COLORS[(idx + Math.floor(Math.random() * COLORS.length)) % COLORS.length],
+          rotation: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.28,
+          opacity: 1,
+          gravity: 0.24,
+          delayMs,
+          shape,
+        };
+      }
+      // Center upward celebration fountain
+      const angle = (-90 + (Math.random() - 0.5) * 58) * (Math.PI / 180);
+      const speed = 10 + Math.random() * 11;
+      return {
+        x: width * 0.5 + (Math.random() - 0.5) * 80,
+        y: height * 0.88,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        w: shape === 'star' || shape === 'sparkle' ? 10 + Math.random() * 9 : 6 + Math.random() * 8,
+        h: 5 + Math.random() * 10,
+        color: COLORS[(idx + Math.floor(Math.random() * COLORS.length)) % COLORS.length],
+        rotation: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.24,
+        opacity: 1,
+        gravity: 0.22,
+        delayMs,
+        shape,
+      };
+    };
 
     for (let i = 0; i < total; i++) {
       const origin = isBig ? i % 4 : i % 3;
@@ -137,16 +210,28 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({
       });
     }
 
+    // Continuous multi-colored corner & center fountains in celebration mode
+    if (isBig) {
+      const fountainDurationMs = 2100;
+      const fountainCount = 135;
+      for (let i = 0; i < fountainCount; i++) {
+        const delayMs = (i / fountainCount) * fountainDurationMs;
+        const side: 'left' | 'right' | 'center' =
+          i % 5 === 0 ? 'center' : i % 2 === 0 ? 'left' : 'right';
+        particles.push(spawnFountainParticle(side, i, delayMs));
+      }
+    }
+
     const startTime = performance.now();
-    const duration = isBig ? 4200 : 3600;
+    const duration = isBig ? 4800 : 3600;
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       ctx.clearRect(0, 0, width, height);
 
       // Subtle glowing celebratory shockwave rings from center on big accept burst
-      if (isBig && elapsed < 950) {
-        const ringProgress = elapsed / 950;
+      if (isBig && elapsed < 1050) {
+        const ringProgress = elapsed / 1050;
         const maxR = Math.min(width, height) * 0.48;
         ctx.save();
         ctx.strokeStyle = '#fbbf24';
@@ -162,6 +247,13 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({
         ctx.beginPath();
         ctx.arc(width * 0.5, height * 0.44, maxR * (0.08 + ringProgress * 0.65), 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.globalAlpha = Math.max(0, (1 - ringProgress) * 0.32);
+        ctx.lineWidth = Math.max(1, 4 * (1 - ringProgress));
+        ctx.beginPath();
+        ctx.arc(width * 0.5, height * 0.44, maxR * (0.04 + ringProgress * 0.5), 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -174,8 +266,8 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({
         const fadeProgress = Math.max(0, (localElapsed - fadeStart) / Math.max(1, fadeLen));
 
         p.vy += p.gravity;
-        p.vx *= 0.99;
-        p.x += p.vx + Math.sin(localElapsed * 0.004 + p.rotation) * 0.45;
+        p.vx *= 0.992;
+        p.x += p.vx + Math.sin(localElapsed * 0.0045 + p.rotation) * 0.48;
         p.y += p.vy;
         p.rotation += p.vr;
         p.opacity = Math.max(0, 1 - fadeProgress);

@@ -25,9 +25,18 @@ if (import.meta.env.PROD) {
   registerSW({
     immediate: true,
     onRegisteredSW(_swUrl, registration) {
-      if (registration) {
-        registration.update().catch(() => {});
-      }
+      if (!registration) return;
+      const checkUpdate = () => {
+        if (navigator.onLine) {
+          registration.update().catch(() => {});
+        }
+      };
+      checkUpdate();
+      window.setInterval(checkUpdate, 10 * 60 * 1000);
+      window.addEventListener('online', checkUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkUpdate();
+      });
     },
   });
 } else if ('serviceWorker' in navigator) {

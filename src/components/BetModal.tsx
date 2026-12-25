@@ -217,6 +217,32 @@ export const BetModal: React.FC<BetModalProps> = ({
               </div>
             </div>
 
+            {/* Fine-grained Stake Slider (10 - 500 ETB) */}
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-[var(--fg-muted)]">Adjust Stake</span>
+                <span className="font-mono-num text-sm font-extrabold text-amber-600 dark:text-amber-400">
+                  {Math.min(500, Math.max(10, safeStake || 10)).toLocaleString()} ETB
+                </span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={500}
+                step={5}
+                value={Math.min(500, Math.max(10, safeStake || 10))}
+                onChange={(e) => setStake(Number(e.target.value))}
+                aria-label="Stake per cartela slider"
+                className="h-2.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-300 accent-[var(--brand)] dark:bg-slate-700"
+              />
+              <div className="flex justify-between font-mono-num text-[11px] font-semibold text-[var(--fg-muted)]">
+                <span>10 ETB</span>
+                <span>100</span>
+                <span>250</span>
+                <span>500 ETB</span>
+              </div>
+            </div>
+
             {/* Quick amount buttons */}
             <div className="grid grid-cols-4 gap-2">
               {QUICK_BET_AMOUNTS.map((amt) => (

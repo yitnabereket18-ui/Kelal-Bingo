@@ -132,6 +132,8 @@ import { normalizeRecoveredActiveGame } from './utils/indexedDb';
 import {
   LedgerIntegrityReport,
   appendSignedLedgerEntry,
+  hasOnlySignatureIssues,
+  reSignLedgerIfHashChainValid,
   verifyLedgerIntegrity,
 } from './utils/ledger';
 import {
@@ -993,6 +995,28 @@ export default function App() {
         notify(`Ledger warning: ${rep.issues[0]?.message ?? 'Integrity mismatch detected.'}`, 'error');
       }
       return rep;
+    } finally {
+      setCheckingLedger(false);
+    }
+  }, [notify]);
+
+  const handleRepairLedgerKey = useCallback(async () => {
+    setCheckingLedger(true);
+    try {
+      const res = await reSignLedgerIfHashChainValid(loadLedger(), loadUsers(), loadLedgerAnchor());
+      if (!res.ok) {
+        notify(res.error, 'error');
+        return;
+      }
+      saveLedger(res.nextLedger);
+      saveLedgerAnchor(res.nextAnchor);
+      setLedger(res.nextLedger);
+      setLedgerAnchor(res.nextAnchor);
+      const rep = await verifyLedgerIntegrity(res.nextLedger, loadUsers(), res.nextAnchor);
+      setLedgerIntegrity(rep);
+      if (rep.ok) {
+        notify('Device signing key repaired — hash chain & balances verified!', 'success');
+      }
     } finally {
       setCheckingLedger(false);
     }
@@ -1909,13 +1933,25 @@ export default function App() {
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Balance ledger warning: {ledgerIntegrity.issues[0]?.message ?? 'Editing or rollback detected.'} New rounds are paused until reviewed.
           </span>
-          <button
-            type="button"
-            onClick={() => setView('settings')}
-            className="rounded bg-white/15 px-2.5 py-0.5 text-[11px] hover:bg-white/25 cursor-pointer"
-          >
-            Inspect in Settings
-          </button>
+          <div className="flex items-center gap-2">
+            {hasOnlySignatureIssues(ledgerIntegrity) && (
+              <button
+                type="button"
+                disabled={checkingLedger}
+                onClick={handleRepairLedgerKey}
+                className="rounded bg-emerald-500 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer disabled:opacity-60"
+              >
+                {checkingLedger ? 'Verifying...' : 'Repair Device Key'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setView('settings')}
+              className="rounded bg-white/15 px-2.5 py-0.5 text-[11px] hover:bg-white/25 cursor-pointer"
+            >
+              Inspect in Settings
+            </button>
+          </div>
         </div>
       )}
       {storageSaveError && (

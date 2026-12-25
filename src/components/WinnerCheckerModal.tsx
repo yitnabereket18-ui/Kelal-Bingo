@@ -157,7 +157,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
     });
     acceptTimerRef.current = window.setTimeout(() => {
       finalizeAccepted(payload);
-    }, 1650);
+    }, 2200);
   };
 
   const runCheck = (targetId: number) => {
@@ -234,21 +234,73 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
         intensity={acceptedState ? 'celebration' : 'normal'}
       />
       <div className="relative z-10 flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
-        {/* Celebratory Acceptance Overlay */}
+        {/* Celebratory Acceptance Overlay with Floating Winner Card Badges */}
         {acceptedState && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-slate-950/82 p-6 text-center backdrop-blur-sm animate-win-gold">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-emerald-500 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.7)] animate-bounce">
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 overflow-hidden bg-slate-950/84 p-6 text-center backdrop-blur-sm animate-win-gold">
+            {/* Floating winner card badges */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+              {acceptedState.winners.slice(0, 4).map((w, idx) => {
+                const posClasses = [
+                  'left-4 top-6 sm:left-8 sm:top-10',
+                  'right-4 top-8 sm:right-8 sm:top-12',
+                  'left-5 bottom-16 sm:left-10 sm:bottom-20',
+                  'right-5 bottom-14 sm:right-10 sm:bottom-18',
+                ];
+                const badgeGradients = [
+                  'from-amber-400 to-orange-500 text-slate-950 border-amber-200',
+                  'from-emerald-400 to-teal-500 text-slate-950 border-emerald-200',
+                  'from-sky-400 to-indigo-500 text-white border-sky-200',
+                  'from-pink-400 to-rose-500 text-white border-pink-200',
+                ];
+                return (
+                  <div
+                    key={`float-win-${w.cardId}`}
+                    className={`animate-float-badge absolute flex items-center gap-1.5 rounded-xl border-2 bg-gradient-to-br px-3 py-1.5 shadow-2xl ${posClasses[idx % posClasses.length]} ${badgeGradients[idx % badgeGradients.length]}`}
+                    style={{ animationDelay: `${idx * 180}ms` }}
+                  >
+                    <Trophy className="h-4 w-4 shrink-0" />
+                    <span className="font-mono-num text-xs sm:text-sm font-black">
+                      Cartela #{w.cardId}
+                    </span>
+                  </div>
+                );
+              })}
+              <div
+                className="animate-float-badge absolute left-1/4 top-1/4 rounded-lg border border-amber-300/80 bg-amber-400/90 px-2.5 py-1 text-[11px] font-black text-slate-950 shadow-xl"
+                style={{ animationDelay: '120ms' }}
+              >
+                ★ WINNER
+              </div>
+              <div
+                className="animate-float-badge absolute right-1/4 bottom-1/4 rounded-lg border border-emerald-300/80 bg-emerald-500/90 px-2.5 py-1 text-[11px] font-black text-white shadow-xl"
+                style={{ animationDelay: '300ms' }}
+              >
+                ቢንጎ!
+              </div>
+            </div>
+
+            <div className="relative z-10 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-emerald-500 text-slate-950 shadow-[0_0_45px_rgba(251,191,36,0.7)] animate-bounce">
               <Trophy className="h-10 w-10" />
             </div>
-            <div>
+            <div className="relative z-10">
               <div className="text-3xl sm:text-4xl font-black tracking-wide text-amber-300 drop-shadow">
                 ቢንጎ! BINGO!
               </div>
               <div className="mt-1.5 text-lg sm:text-xl font-extrabold text-white">
                 ይህ ካርቴላ አሸንፏል!
               </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                {acceptedState.winners.map((w) => (
+                  <span
+                    key={`badge-${w.cardId}`}
+                    className="font-mono-num inline-flex items-center gap-1.5 rounded-xl border border-amber-300/70 bg-emerald-600/90 px-3 py-1 text-sm font-black text-white shadow-lg"
+                  >
+                    <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                    #{w.cardId}
+                  </span>
+                ))}
+              </div>
               <div className="mt-2 font-mono-num text-base font-bold text-emerald-300">
-                Cartela {acceptedState.winners.map((w) => `#${w.cardId}`).join(', ')} ·{' '}
                 {acceptedState.payoutMode === 'split'
                   ? `${acceptedState.payoutPerWinner.toLocaleString()} ብር each`
                   : `${acceptedState.payoutPerWinner.toLocaleString()} ብር`}
@@ -257,7 +309,7 @@ export const WinnerCheckerModal: React.FC<WinnerCheckerModalProps> = ({
             <button
               type="button"
               onClick={() => finalizeAccepted(acceptedState)}
-              className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-extrabold text-white shadow-lg hover:bg-emerald-500 cursor-pointer"
+              className="relative z-10 mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-extrabold text-white shadow-lg hover:bg-emerald-500 cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               Done

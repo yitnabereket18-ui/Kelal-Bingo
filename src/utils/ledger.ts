@@ -410,3 +410,60 @@ export function selectStrongestAnchor(
   // If one copy is behind, keep the higher-sequence anchor (stronger anti-rollback watermark)
   return { anchor: a!.maxSeq > b!.maxSeq ? a : b, conflict: false };
 }
+
+/**
+ * Returns true strictly when every integrity issue is a device HMAC key mismatch
+ * (`invalid_signature`), meaning the SHA-256 hash chain, running totals, user
+ * balances, and rollback anchor are all completely intact.
+ */
+export function hasOnlySignatureIssues(report: LedgerIntegrityReport | null): boolean {
+  if (!report || report.ok || report.issues.length === 0) return false;
+  return report.issues.every((issue) => issue.code === 'invalid_signature');
+}
+
+/**
+ * Re-sign ledger entry hashes with the current non-extractable device HMAC key
+ * ONLY if every single SHA-256 hash, prevHash link, balanceAfter total, account
+ * balance, and rollback anchor check passes. Refuses to re-sign tampered history.
+ */
+export async function reSignLedgerIfHashChainValid(
+  entries: LedgerEntry[],
+  users: UserAccount[],
+  anchor: LedgerAnchor | null,
+  hmacKey?: CryptoKey | null,
+): Promise<
+  | { ok: true; nextLedger: LedgerEntry[]; nextAnchor: LedgerAnchor }
+  | { ok: false; error: string }
+> {
+  const key = hmacKey !== undefined ? hmacKey : await getOrCreateLedgerHmacKey();
+  if (!key) {
+    return { ok: false, error: 'Device signing key is unavailable in this browser.' };
+  }
+  const current = await verifyLedgerIntegrity(entries, users, anchor, key);
+  if (current.ok) {
+    return { ok: true, nextLedger: entries, nextAnchor: anchor ?? buildLedgerAnchor(entries, users) };
+  }
+  if (!hasOnlySignatureIssues(current)) {
+    return {
+      ok: false,
+      error: 'Cannot repair device key because hash, chain, balance, or rollback issues were detected.',
+    };
+  }
+  const nextLedger: LedgerEntry[] = [];
+  for (const e of entries) {
+    if (!e.hash) {
+      return { ok: false, error: `Ledger entry #${e.seq ?? '?'} is missing its SHA-256 hash.` };
+    }
+    const deviceSig = await signLedgerHash(e.hash, key);
+    nextLedger.push({
+      ...e,
+      ...(deviceSig ? { deviceSig } : {}),
+    });
+  }
+  const nextAnchor = buildLedgerAnchor(nextLedger, users);
+  const rechecked = await verifyLedgerIntegrity(nextLedger, users, nextAnchor, key);
+  if (!rechecked.ok) {
+    return { ok: false, error: rechecked.issues[0]?.message ?? 'Re-verification failed after re-signing.' };
+  }
+  return { ok: true, nextLedger, nextAnchor };
+}
