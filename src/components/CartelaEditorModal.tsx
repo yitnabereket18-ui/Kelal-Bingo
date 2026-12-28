@@ -122,12 +122,12 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
   const existsInDeck = deck.some((c) => c.id === cardId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-slate-950/75 p-2 sm:p-4 backdrop-blur-sm">
+      <div className="my-auto flex max-h-[94vh] max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-3">
           <div>
-            <h2 className="text-lg font-extrabold">Visual Cartela Editor</h2>
+            <h2 className="text-base sm:text-lg font-extrabold leading-tight">Visual Cartela Editor</h2>
             <p className="text-xs text-[var(--fg-muted)]">
               Type exact numbers from your physical printed cards with instant validation.
             </p>
@@ -142,9 +142,9 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
           {/* Card navigator */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -204,15 +204,15 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
 
           {/* 5x5 Physical Card Editor Grid */}
           <div
-            className="rounded-2xl p-4 shadow-inner"
+            className="mx-auto max-w-[360px] rounded-2xl p-3 sm:p-3.5 shadow-inner"
             style={{ background: 'linear-gradient(160deg, #b91c1c 0%, #dc2626 55%, #7f1d1d 100%)' }}
           >
-            <div className="mb-2 grid grid-cols-5 gap-2 text-center text-white">
+            <div className="mb-1.5 grid grid-cols-5 gap-1.5 text-center text-white">
               {BINGO_LETTERS.map((letter) => {
                 const [min, max] = LETTER_RANGES[letter];
                 return (
                   <div key={letter}>
-                    <div className="text-xl font-black leading-none">{letter}</div>
+                    <div className="text-lg font-black leading-none">{letter}</div>
                     <div className="font-mono-num mt-0.5 text-[10px] font-semibold text-amber-200">
                       {min}–{max}
                     </div>
@@ -221,7 +221,7 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-1.5">
               {draftGrid.map((row, r) =>
                 row.map((val, c) => {
                   const isFree = r === 2 && c === 2;
@@ -230,9 +230,9 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
                     return (
                       <div
                         key="free"
-                        className="flex aspect-square flex-col items-center justify-center rounded-xl bg-amber-300 text-slate-950 shadow-inner"
+                        className="flex h-12 sm:h-13 w-full flex-col items-center justify-center rounded-xl bg-amber-300 text-slate-950 shadow-inner"
                       >
-                        <Star className="h-6 w-6 fill-slate-950" />
+                        <Star className="h-5 w-5 fill-slate-950" />
                         <span className="text-[9px] font-black">FREE</span>
                       </div>
                     );
@@ -244,7 +244,7 @@ export const CartelaEditorModal: React.FC<CartelaEditorModalProps> = ({
                       value={val === 0 ? '' : val}
                       onChange={(e) => setCell(r, c, e.target.value)}
                       title={errMsg || `${BINGO_LETTERS[c]} column`}
-                      className={`font-mono-num aspect-square w-full rounded-xl text-center text-lg font-extrabold focus:outline-none ${
+                      className={`font-mono-num h-12 sm:h-13 w-full rounded-xl text-center text-base sm:text-lg font-extrabold focus:outline-none ${
                         errMsg
                           ? 'bg-red-100 text-red-700 ring-2 ring-amber-300'
                           : 'bg-white text-[#16223c] focus:ring-2 focus:ring-amber-300'

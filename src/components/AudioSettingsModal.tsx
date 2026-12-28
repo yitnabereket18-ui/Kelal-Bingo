@@ -21,6 +21,7 @@ import {
   announceWinnerResult,
   extractAnnounceConfig,
   listCustomClipKeys,
+  playShuffleDrum,
   playTone,
   warmVoiceClips,
 } from '../utils/audioEngine';
@@ -67,12 +68,12 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+      <div className="my-auto flex max-h-[92vh] max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -129,7 +130,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
               </span>
             </div>
 
-            {/* Drum & Effects */}
+            {/* Sound Effects (Master Jingles & SFX toggle) */}
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -143,7 +144,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
               >
                 <Coins className="h-4 w-4" />
               </button>
-              <div className="w-24 shrink-0 text-xs font-bold">Effects</div>
+              <div className="w-24 shrink-0 text-xs font-bold">Sound Effects</div>
               <input
                 type="range"
                 min={0}
@@ -152,11 +153,76 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
                 value={settings.sfxVolume}
                 onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
                 onMouseUp={() => playTone('coin', true, settings.sfxVolume)}
+                onTouchEnd={() => playTone('coin', true, settings.sfxVolume)}
+                aria-label="Sound effects volume"
                 className="flex-1 accent-amber-500"
               />
               <span className="font-mono-num w-10 text-right text-xs font-bold">
                 {Math.round(settings.sfxVolume * 100)}%
               </span>
+            </div>
+
+            {/* Independent Drum Roll & Ball Pop SFX fine-tuning */}
+            <div className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 pl-3 sm:ml-12">
+              <div className="flex items-center gap-2.5">
+                <div className="w-20 shrink-0 text-[11px] font-bold text-[var(--fg-muted)]">Drum Roll</div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!settings.sfxEnabled}
+                  value={settings.drumVolume ?? settings.sfxVolume}
+                  onChange={(e) => onUpdateSettings({ drumVolume: Number(e.target.value) })}
+                  onMouseUp={() => playShuffleDrum(true, settings.drumVolume ?? settings.sfxVolume, 1100)}
+                  onTouchEnd={() => playShuffleDrum(true, settings.drumVolume ?? settings.sfxVolume, 1100)}
+                  aria-label="Drum roll volume"
+                  className="flex-1 accent-orange-500 disabled:opacity-45"
+                />
+                <span className="font-mono-num w-9 text-right text-[11px] font-bold">
+                  {Math.round((settings.drumVolume ?? settings.sfxVolume) * 100)}%
+                </span>
+                <button
+                  type="button"
+                  disabled={!settings.sfxEnabled}
+                  onClick={() => playShuffleDrum(true, settings.drumVolume ?? settings.sfxVolume, 1200)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] hover:border-orange-500 disabled:opacity-40 cursor-pointer"
+                  title="Preview drum roll"
+                  aria-label="Preview drum roll"
+                >
+                  <Play className="h-3 w-3 text-orange-500" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <div className="w-20 shrink-0 text-[11px] font-bold text-[var(--fg-muted)]">Ball Pop</div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={!settings.sfxEnabled}
+                  value={settings.ballPopVolume ?? settings.sfxVolume}
+                  onChange={(e) => onUpdateSettings({ ballPopVolume: Number(e.target.value) })}
+                  onMouseUp={() => playTone('draw', true, settings.ballPopVolume ?? settings.sfxVolume)}
+                  onTouchEnd={() => playTone('draw', true, settings.ballPopVolume ?? settings.sfxVolume)}
+                  aria-label="Ball pop sound volume"
+                  className="flex-1 accent-teal-500 disabled:opacity-45"
+                />
+                <span className="font-mono-num w-9 text-right text-[11px] font-bold">
+                  {Math.round((settings.ballPopVolume ?? settings.sfxVolume) * 100)}%
+                </span>
+                <button
+                  type="button"
+                  disabled={!settings.sfxEnabled}
+                  onClick={() => playTone('draw', true, settings.ballPopVolume ?? settings.sfxVolume)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] hover:border-teal-500 disabled:opacity-40 cursor-pointer"
+                  title="Preview ball pop"
+                  aria-label="Preview ball pop"
+                >
+                  <Play className="h-3 w-3 text-teal-500" />
+                </button>
+              </div>
             </div>
 
             {/* Background Sound */}
@@ -303,11 +369,19 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             ))}
             <button
               type="button"
-              onClick={() => playTone('shuffle', true, settings.sfxVolume)}
+              onClick={() => playShuffleDrum(true, settings.drumVolume ?? settings.sfxVolume, 1650)}
               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs font-bold hover:border-amber-500 cursor-pointer"
             >
               <Play className="h-3 w-3 text-sky-500" />
               Drum
+            </button>
+            <button
+              type="button"
+              onClick={() => playTone('draw', true, settings.ballPopVolume ?? settings.sfxVolume)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs font-bold hover:border-teal-500 cursor-pointer"
+            >
+              <Play className="h-3 w-3 text-teal-500" />
+              Pop
             </button>
           </div>
         </div>

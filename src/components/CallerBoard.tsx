@@ -1162,15 +1162,20 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                   return (
                     <div
                       key={letter}
-                      className="grid flex-1 grid-cols-[54px_repeat(15,minmax(0,1fr))] items-center gap-1.5 sm:gap-2"
+                      className="grid flex-1 grid-cols-[52px_repeat(15,minmax(0,1fr))] items-center gap-1 sm:gap-1.5"
                     >
                       {/* Row anchor letter badge — click to filter to this column */}
                       <button
                         type="button"
                         onClick={() => setColumnFilter(letter)}
                         title={`Click to filter to ${letter} (${start}–${end})`}
-                        style={{ background: letterStyle.headerBg, color: letterStyle.headerText }}
-                        className="mx-auto flex aspect-square max-h-[70px] w-full items-center justify-center rounded-xl text-2xl xl:text-3xl font-black shadow-md transition hover:brightness-110 cursor-pointer"
+                        style={{
+                          background: letterStyle.headerBg,
+                          color: letterStyle.headerText,
+                          width: 'clamp(34px, min(3.2vw, 8.8vh), 52px)',
+                          height: 'clamp(34px, min(3.2vw, 8.8vh), 52px)',
+                        }}
+                        className="mx-auto flex shrink-0 items-center justify-center rounded-xl text-2xl xl:text-3xl font-black shadow-md transition hover:brightness-110 cursor-pointer"
                       >
                         {letter}
                       </button>
@@ -1185,7 +1190,11 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                               if (canManualCall && !isCalled) onManualCallNumber(num);
                             }}
                             disabled={!canManualCall || isCalled}
-                            style={getBallInlineStyle(letter, isLatest, isCalled)}
+                            style={{
+                              ...getBallInlineStyle(letter, isLatest, isCalled),
+                              width: 'clamp(28px, min(3.1vw, 8.8vh), 58px)',
+                              height: 'clamp(28px, min(3.1vw, 8.8vh), 58px)',
+                            }}
                             title={
                               isGameActive
                                 ? isCalled
@@ -1195,7 +1204,7 @@ export const CallerBoard: React.FC<CallerBoardProps> = ({
                                     : 'Manual calling is disabled by owner'
                                 : `Start a game to draw ${letter}-${num}`
                             }
-                            className={`font-mono-num relative mx-auto flex aspect-square w-full max-h-[70px] max-w-[70px] items-center justify-center rounded-full text-[clamp(1rem,1.6vw,1.65rem)] font-extrabold leading-none transition-transform duration-150 ${
+                            className={`font-mono-num relative mx-auto flex shrink-0 items-center justify-center rounded-full text-[clamp(0.85rem,1.45vw,1.5rem)] font-extrabold leading-none transition-transform duration-150 ${
                               isLatest
                                 ? 'bingo-ball-latest scale-105 text-slate-950'
                                 : isCalled

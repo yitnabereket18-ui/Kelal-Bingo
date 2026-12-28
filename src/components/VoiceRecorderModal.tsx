@@ -359,7 +359,7 @@ export const VoiceRecorderModal: React.FC<VoiceRecorderModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/78 p-3 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-slate-950/78 p-3 sm:p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !recording) onClose();
       }}

@@ -133,7 +133,9 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-export async function idbGet<T>(key: string): Promise<{ found: true; value: T } | { found: false }> {
+export async function idbGet<T>(
+  key: string,
+): Promise<{ found: true; value: T } | { found: false; readError?: boolean }> {
   if (!isIndexedDbAvailable()) return { found: false };
   try {
     const db = await openDb();
@@ -153,7 +155,7 @@ export async function idbGet<T>(key: string): Promise<{ found: true; value: T } 
       key,
       message: err instanceof Error ? err.message : `Failed to read "${key}" from IndexedDB.`,
     });
-    return { found: false };
+    return { found: false, readError: true };
   }
 }
 

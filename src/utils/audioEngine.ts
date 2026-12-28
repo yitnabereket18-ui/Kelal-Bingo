@@ -963,6 +963,8 @@ export interface AnnounceConfig {
   voiceVolume: number;
   sfxEnabled: boolean;
   sfxVolume: number;
+  drumVolume?: number;
+  ballPopVolume?: number;
   voicePack: VoicePackId;
   aiVoiceEnabled?: boolean;
   amharicVoiceGender?: 'male' | 'female';
@@ -978,11 +980,14 @@ export function extractAnnounceConfig(s: AppSettings): AnnounceConfig {
       : rawPack === 'arada_male'
         ? 'arada_formal'
         : s.voicePack;
+  const masterSfx = s.sfxVolume ?? s.volume ?? 0.75;
   return {
     soundEnabled: s.soundEnabled,
     voiceVolume: s.voiceVolume ?? s.volume ?? 0.9,
     sfxEnabled: s.sfxEnabled ?? s.soundEnabled,
-    sfxVolume: s.sfxVolume ?? s.volume ?? 0.75,
+    sfxVolume: masterSfx,
+    drumVolume: s.drumVolume ?? masterSfx,
+    ballPopVolume: s.ballPopVolume ?? masterSfx,
     voicePack: pack,
     aiVoiceEnabled: s.aiVoiceEnabled ?? true,
     amharicVoiceGender: s.amharicVoiceGender ?? 'female',
@@ -1012,7 +1017,7 @@ function buildAmharicBallPhrase(num: number, withArada: boolean): string {
 
 export async function announceGameStart(cfg: AnnounceConfig) {
   if (!cfg.soundEnabled && !cfg.sfxEnabled) return;
-  if (cfg.sfxEnabled) playShuffleDrum(true, cfg.sfxVolume, 2600);
+  if (cfg.sfxEnabled) playShuffleDrum(true, cfg.drumVolume ?? cfg.sfxVolume, 2600);
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
 
   const token = beginVoiceTurn();
@@ -1104,7 +1109,7 @@ export async function announceBallCall(num: number, cfg: AnnounceConfig) {
   const letter = getLetterForNumber(num);
   const clipKey = `${letter}${num}`;
 
-  if (cfg.sfxEnabled) playTone('draw', true, cfg.sfxVolume);
+  if (cfg.sfxEnabled) playTone('draw', true, cfg.ballPopVolume ?? cfg.sfxVolume);
   if (!cfg.soundEnabled || cfg.voiceVolume <= 0.005) return;
 
   const token = beginVoiceTurn();

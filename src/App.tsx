@@ -5,49 +5,92 @@ import { BetModal } from './components/BetModal';
 import { CallerBoard } from './components/CallerBoard';
 import { CartelaPickerModal } from './components/CartelaPickerModal';
 import { CartelaViewerModal } from './components/CartelaViewerModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { RechargeModal } from './components/RechargeModal';
+import { SettingsView } from './components/SettingsView';
 import { WinnerCheckerModal } from './components/WinnerCheckerModal';
 
+/**
+ * Resilient React.lazy wrapper: if a stale tab requests a hashed JS chunk that no
+ * longer exists after a GitHub Pages deployment, reload once automatically so
+ * operators never get trapped on a blank screen.
+ */
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  chunkKey: string,
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      try {
+        const flagKey = `kelal_chunk_retry_${chunkKey}`;
+        if (!sessionStorage.getItem(flagKey)) {
+          sessionStorage.setItem(flagKey, '1');
+          window.location.reload();
+          return await new Promise<{ default: T }>(() => {});
+        }
+        sessionStorage.removeItem(flagKey);
+      } catch {
+        // ignore storage restrictions
+      }
+      throw err;
+    }
+  });
+}
+
 // Code-split heavy secondary views & modals to keep initial bundle lean on low-cost phones
-const AdminGeneratorPage = lazy(() =>
-  import('./components/AdminGeneratorPage').then((m) => ({ default: m.AdminGeneratorPage })),
+const AdminGeneratorPage = lazyWithRetry(
+  () => import('./components/AdminGeneratorPage').then((m) => ({ default: m.AdminGeneratorPage })),
+  'admin',
 );
-const AudioSlicerModal = lazy(() =>
-  import('./components/AudioSlicerModal').then((m) => ({ default: m.AudioSlicerModal })),
+const AudioSlicerModal = lazyWithRetry(
+  () => import('./components/AudioSlicerModal').then((m) => ({ default: m.AudioSlicerModal })),
+  'slicer',
 );
-const CartelaEditorModal = lazy(() =>
-  import('./components/CartelaEditorModal').then((m) => ({ default: m.CartelaEditorModal })),
+const CartelaEditorModal = lazyWithRetry(
+  () => import('./components/CartelaEditorModal').then((m) => ({ default: m.CartelaEditorModal })),
+  'editor',
 );
-const PrintableCartelasModal = lazy(() =>
-  import('./components/PrintableCartelasModal').then((m) => ({ default: m.PrintableCartelasModal })),
+const PrintableCartelasModal = lazyWithRetry(
+  () =>
+    import('./components/PrintableCartelasModal').then((m) => ({
+      default: m.PrintableCartelasModal,
+    })),
+  'print',
 );
-const ReportsView = lazy(() =>
-  import('./components/ReportsView').then((m) => ({ default: m.ReportsView })),
+const ReportsView = lazyWithRetry(
+  () => import('./components/ReportsView').then((m) => ({ default: m.ReportsView })),
+  'reports',
 );
-const SessionStatsModal = lazy(() =>
-  import('./components/SessionStatsModal').then((m) => ({ default: m.SessionStatsModal })),
+const SessionStatsModal = lazyWithRetry(
+  () => import('./components/SessionStatsModal').then((m) => ({ default: m.SessionStatsModal })),
+  'stats',
 );
-const SettingsView = lazy(() =>
-  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+const SpectatorPhoneView = lazyWithRetry(
+  () => import('./components/SpectatorPhoneView').then((m) => ({ default: m.SpectatorPhoneView })),
+  'spectator',
 );
-const SpectatorPhoneView = lazy(() =>
-  import('./components/SpectatorPhoneView').then((m) => ({ default: m.SpectatorPhoneView })),
+const SpectatorQRModal = lazyWithRetry(
+  () => import('./components/SpectatorQRModal').then((m) => ({ default: m.SpectatorQRModal })),
+  'spectator_qr',
 );
-const SpectatorQRModal = lazy(() =>
-  import('./components/SpectatorQRModal').then((m) => ({ default: m.SpectatorQRModal })),
+const TvHallDisplay = lazyWithRetry(
+  () => import('./components/TvHallDisplay').then((m) => ({ default: m.TvHallDisplay })),
+  'tv_hall',
 );
-const TvHallDisplay = lazy(() =>
-  import('./components/TvHallDisplay').then((m) => ({ default: m.TvHallDisplay })),
+const StandaloneTvAudienceView = lazyWithRetry(
+  () =>
+    import('./components/StandaloneTvAudienceView').then((m) => ({
+      default: m.StandaloneTvAudienceView,
+    })),
+  'tv_audience',
 );
-const StandaloneTvAudienceView = lazy(() =>
-  import('./components/StandaloneTvAudienceView').then((m) => ({
-    default: m.StandaloneTvAudienceView,
-  })),
-);
-const VoiceRecorderModal = lazy(() =>
-  import('./components/VoiceRecorderModal').then((m) => ({ default: m.VoiceRecorderModal })),
+const VoiceRecorderModal = lazyWithRetry(
+  () => import('./components/VoiceRecorderModal').then((m) => ({ default: m.VoiceRecorderModal })),
+  'voice_rec',
 );
 import { FIREBASE_ENABLED } from './firebase';
 import {
@@ -127,7 +170,7 @@ import { getTranslations } from './utils/i18n';
 import {
   TV_BROADCAST_CHANNEL,
   type TvBroadcastPayload,
-} from './components/StandaloneTvAudienceView';
+} from './utils/tvBroadcast';
 import { normalizeRecoveredActiveGame } from './utils/indexedDb';
 import {
   LedgerIntegrityReport,
@@ -312,8 +355,13 @@ export default function App() {
     });
   }, []);
 
-  const reloadStateFromStorage = useCallback(
-    async (isInitialBoot: boolean) => {
+  const reloadInFlightRef = useRef<Promise<void> | null>(null);
+
+  const reloadStateFromStorage = useCallback(async (isInitialBoot: boolean) => {
+    if (reloadInFlightRef.current) {
+      return reloadInFlightRef.current;
+    }
+    const task = (async () => {
       await hydrateStorageFromIndexedDb();
       setHallId(getOrCreateHallId());
       setSettings(loadSettings());
@@ -409,9 +457,14 @@ export default function App() {
         if (recoveredWarning) setStorageSaveError(recoveredWarning);
       }
       setBooted(true);
-    },
-    [],
-  );
+    })();
+    reloadInFlightRef.current = task;
+    try {
+      await task;
+    } finally {
+      reloadInFlightRef.current = null;
+    }
+  }, []);
 
   // Boot accounts + hydrate IndexedDB + recover active game snapshot
   useEffect(() => {
@@ -1715,15 +1768,17 @@ export default function App() {
 
   if (isTvAudienceRoute) {
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-screen items-center justify-center bg-[#060913] text-base font-bold text-slate-300">
-            Loading audience display...
-          </div>
-        }
-      >
-        <StandaloneTvAudienceView onExit={closeAdminPage} />
-      </Suspense>
+      <ErrorBoundary onReset={closeAdminPage} resetLabel="Back to Caller">
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#060913] text-base font-bold text-slate-300">
+              Loading audience display...
+            </div>
+          }
+        >
+          <StandaloneTvAudienceView onExit={closeAdminPage} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -2078,51 +2133,47 @@ export default function App() {
         )}
 
         {view === 'reports' && (
-          <Suspense
-            fallback={
-              <div className="flex flex-1 items-center justify-center p-10 text-sm font-semibold text-[var(--fg-muted)]">
-                Loading reports...
-              </div>
-            }
-          >
-            <ReportsView
-              rounds={rounds}
-              canClearRounds={isOwnerRole(activeUser.role)}
-              language={settings.language}
-              hallName={settings.hallName || 'Kelal Bingo'}
-              hallCity={settings.hallCity || ''}
-              hallAddress={settings.hallAddress || ''}
-              contactPhone={settings.contactPhone || ''}
-              hallId={hallId}
-              exportedBy={activeUser.displayName || activeUser.username}
-              deductionPercent={settings.deductionPercent}
-              remainingBalance={activeUser.balance}
-              canEditSettings={isOwnerRole(activeUser.role)}
-              isRoundActive={isRoundActivePhase(phase)}
-              onUpdatePercent={(nextPercent) => handleUpdateSettings({ deductionPercent: nextPercent })}
-              onNotify={notify}
-              onClearRounds={() => {
-                if (!isOwnerRole(activeUser.role)) {
-                  notify('Only the hall owner can clear report history.', 'error');
-                  return;
-                }
-                setRounds([]);
-                saveRounds([]);
-                setRoundNumber(1);
-                notify('Report history cleared', 'info');
-              }}
-            />
-          </Suspense>
+          <ErrorBoundary onReset={() => setView('play')} resetLabel="Back to Play">
+            <Suspense
+              fallback={
+                <div className="flex flex-1 items-center justify-center p-10 text-sm font-semibold text-[var(--fg-muted)]">
+                  Loading reports...
+                </div>
+              }
+            >
+              <ReportsView
+                rounds={rounds}
+                canClearRounds={isOwnerRole(activeUser.role)}
+                language={settings.language}
+                hallName={settings.hallName || 'Kelal Bingo'}
+                hallCity={settings.hallCity || ''}
+                hallAddress={settings.hallAddress || ''}
+                contactPhone={settings.contactPhone || ''}
+                hallId={hallId}
+                exportedBy={activeUser.displayName || activeUser.username}
+                deductionPercent={settings.deductionPercent}
+                remainingBalance={activeUser.balance}
+                canEditSettings={isOwnerRole(activeUser.role)}
+                isRoundActive={isRoundActivePhase(phase)}
+                onUpdatePercent={(nextPercent) => handleUpdateSettings({ deductionPercent: nextPercent })}
+                onNotify={notify}
+                onClearRounds={() => {
+                  if (!isOwnerRole(activeUser.role)) {
+                    notify('Only the hall owner can clear report history.', 'error');
+                    return;
+                  }
+                  setRounds([]);
+                  saveRounds([]);
+                  setRoundNumber(1);
+                  notify('Report history cleared', 'info');
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {view === 'settings' && (
-          <Suspense
-            fallback={
-              <div className="flex flex-1 items-center justify-center p-10 text-sm font-semibold text-[var(--fg-muted)]">
-                Loading settings...
-              </div>
-            }
-          >
+          <ErrorBoundary onReset={() => setView('play')} resetLabel="Back to Play">
             <SettingsView
               user={activeUser}
               hallId={hallId}
@@ -2183,7 +2234,7 @@ export default function App() {
               }}
               onNotify={notify}
             />
-          </Suspense>
+          </ErrorBoundary>
         )}
       </main>
 
@@ -2228,6 +2279,16 @@ export default function App() {
         derashRounding={settings.derashRounding ?? 'nearest_10'}
         defaultPatternMode={settings.defaultPatternMode}
         language={settings.language}
+        ledgerErrorMessage={
+          ledgerIntegrity && !ledgerIntegrity.ok
+            ? `Balance ledger check failed: ${ledgerIntegrity.issues[0]?.message ?? 'device key mismatch detected.'}`
+            : null
+        }
+        canRepairLedgerKey={hasOnlySignatureIssues(ledgerIntegrity)}
+        repairingLedger={checkingLedger}
+        onRepairLedgerKey={() => {
+          void handleRepairLedgerKey();
+        }}
         onOpenPicker={() => {
           setBetOpen(false);
           setPickerOpen(true);
@@ -2273,6 +2334,7 @@ export default function App() {
         onClose={() => setRechargeOpen(false)}
         onRedeemCode={handleRedeemCode}
         onRedeemFile={handleRedeemCoinFile}
+        onRedeemCartelaFile={handleUploadCartelaPackage}
       />
 
       <Suspense fallback={null}>

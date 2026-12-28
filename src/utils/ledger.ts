@@ -98,37 +98,53 @@ export async function computeLedgerEntryHash(entry: {
 }
 
 let cachedHmacKey: CryptoKey | null = null;
+let keyLoadPromise: Promise<CryptoKey | null> | null = null;
 
 /**
  * Retrieve or generate a non-extractable device HMAC-SHA256 CryptoKey stored in IndexedDB.
  * Non-extractable means scripts/DevTools cannot export the raw secret bytes.
+ * Uses an in-flight singleton promise so concurrent boot/save calls never race
+ * and overwrite IndexedDB with two conflicting keys.
  */
 export async function getOrCreateLedgerHmacKey(): Promise<CryptoKey | null> {
   if (cachedHmacKey) return cachedHmacKey;
+  if (keyLoadPromise) return keyLoadPromise;
   if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) return null;
 
-  if (isIndexedDbAvailable()) {
-    const existing = await idbGet<CryptoKey>(LEDGER_KEY_IDB_KEY);
-    if (existing.found && existing.value) {
-      cachedHmacKey = existing.value;
-      return cachedHmacKey;
-    }
-    try {
-      const key = await globalThis.crypto.subtle.generateKey(
-        { name: 'HMAC', hash: 'SHA-256' },
-        false, // non-extractable
-        ['sign', 'verify'],
-      );
-      const saved = await idbSet(LEDGER_KEY_IDB_KEY, key);
-      if (saved) {
-        cachedHmacKey = key;
+  keyLoadPromise = (async () => {
+    if (isIndexedDbAvailable()) {
+      const existing = await idbGet<CryptoKey>(LEDGER_KEY_IDB_KEY);
+      if (existing.found && existing.value) {
+        cachedHmacKey = existing.value;
         return cachedHmacKey;
       }
-    } catch {
-      return null;
+      // Do NOT generate and overwrite a potentially valid stored key on a transient read error
+      if (!existing.found && existing.readError) {
+        return null;
+      }
+      try {
+        const key = await globalThis.crypto.subtle.generateKey(
+          { name: 'HMAC', hash: 'SHA-256' },
+          false, // non-extractable
+          ['sign', 'verify'],
+        );
+        const saved = await idbSet(LEDGER_KEY_IDB_KEY, key);
+        if (saved) {
+          cachedHmacKey = key;
+          return cachedHmacKey;
+        }
+      } catch {
+        return null;
+      }
     }
+    return null;
+  })();
+
+  try {
+    return await keyLoadPromise;
+  } finally {
+    keyLoadPromise = null;
   }
-  return null;
 }
 
 export async function signLedgerHash(hash: string, key: CryptoKey | null): Promise<string | undefined> {

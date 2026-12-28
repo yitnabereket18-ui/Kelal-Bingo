@@ -1491,8 +1491,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Uploaded Image / PDF Cartela Preview & Print Modal */}
       {previewFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm">
-          <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-slate-950/75 p-3 sm:p-4 backdrop-blur-sm">
+          <div className="my-auto flex max-h-[92vh] max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
             <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-extrabold">{previewFile.name}</h3>

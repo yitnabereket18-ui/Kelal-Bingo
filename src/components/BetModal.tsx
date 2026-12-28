@@ -13,6 +13,10 @@ interface BetModalProps {
   derashRounding?: DerashRoundingMode;
   defaultPatternMode: WinPatternMode;
   language?: AppLang;
+  ledgerErrorMessage?: string | null;
+  canRepairLedgerKey?: boolean;
+  repairingLedger?: boolean;
+  onRepairLedgerKey?: () => void;
   onOpenPicker?: () => void;
   onClose: () => void;
   onConfirmStart: (stakePerCard: number, patternMode: WinPatternMode) => void;
@@ -28,6 +32,10 @@ export const BetModal: React.FC<BetModalProps> = ({
   derashRounding = 'nearest_10',
   defaultPatternMode,
   language = 'en',
+  ledgerErrorMessage = null,
+  canRepairLedgerKey = false,
+  repairingLedger = false,
+  onRepairLedgerKey,
   onOpenPicker,
   onClose,
   onConfirmStart,
@@ -71,8 +79,8 @@ export const BetModal: React.FC<BetModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/65 p-3 sm:p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-slate-950/65 p-3 sm:p-4 backdrop-blur-sm">
+      <div className="my-auto flex max-h-[92vh] max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -414,6 +422,22 @@ export const BetModal: React.FC<BetModalProps> = ({
                 <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-600 dark:text-red-300">
                   {t.insufficientBalance}
                 </p>
+              )}
+
+              {ledgerErrorMessage && (
+                <div className="space-y-2.5 rounded-xl border border-red-500/50 bg-red-600/15 px-4 py-3 text-xs font-semibold text-red-200">
+                  <div>{ledgerErrorMessage}</div>
+                  {canRepairLedgerKey && onRepairLedgerKey && (
+                    <button
+                      type="button"
+                      disabled={repairingLedger}
+                      onClick={onRepairLedgerKey}
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-55 cursor-pointer"
+                    >
+                      {repairingLedger ? 'Verifying & Repairing...' : 'Repair Device Key Now'}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

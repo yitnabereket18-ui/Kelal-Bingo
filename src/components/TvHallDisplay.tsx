@@ -697,8 +697,12 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
                     return (
                       <div
                         key={`tv-m-${num}`}
-                        style={getBallStyle(letter, isLatest, isCalled)}
-                        className={`font-mono-num flex aspect-square w-full max-w-[48px] items-center justify-center rounded-full text-sm font-black transition-transform duration-200 ${
+                        style={{
+                          ...getBallStyle(letter, isLatest, isCalled),
+                          width: 'min(100%, 44px)',
+                          height: 'min(14vw, 44px)',
+                        }}
+                        className={`font-mono-num flex items-center justify-center rounded-full text-sm font-black transition-transform duration-200 ${
                           isLatest ? 'scale-105 z-10' : ''
                         }`}
                       >
@@ -720,11 +724,16 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
               return (
                 <div
                   key={letter}
-                  className="grid grid-cols-[62px_repeat(15,minmax(0,1fr))] items-center gap-1.5 xl:gap-2.5"
+                  className="grid grid-cols-[58px_repeat(15,minmax(0,1fr))] items-center gap-1 xl:gap-2"
                 >
                   <div
-                    style={{ background: letterStyle.headerBg, color: letterStyle.headerText }}
-                    className="flex aspect-square w-full max-w-[62px] items-center justify-center rounded-2xl text-2xl xl:text-4xl font-black shadow-lg ring-1 ring-white/25"
+                    style={{
+                      background: letterStyle.headerBg,
+                      color: letterStyle.headerText,
+                      width: 'clamp(38px, min(3.6vw, 10.5vh), 58px)',
+                      height: 'clamp(38px, min(3.6vw, 10.5vh), 58px)',
+                    }}
+                    className="mx-auto flex shrink-0 items-center justify-center rounded-2xl text-2xl xl:text-4xl font-black shadow-lg ring-1 ring-white/25"
                   >
                     {letter}
                   </div>
@@ -734,8 +743,12 @@ export const TvHallDisplay: React.FC<TvHallDisplayProps> = ({
                     return (
                       <div key={num} className="flex items-center justify-center">
                         <div
-                          style={getBallStyle(letter, isLatest, isCalled)}
-                          className={`font-mono-num flex aspect-square w-full max-w-[74px] items-center justify-center rounded-full text-[clamp(1rem,1.65vw,1.95rem)] font-black leading-none transition-all duration-200 ${
+                          style={{
+                            ...getBallStyle(letter, isLatest, isCalled),
+                            width: 'clamp(30px, min(3.5vw, 10.5vh), 66px)',
+                            height: 'clamp(30px, min(3.5vw, 10.5vh), 66px)',
+                          }}
+                          className={`font-mono-num flex shrink-0 items-center justify-center rounded-full text-[clamp(0.95rem,1.55vw,1.85rem)] font-black leading-none transition-all duration-200 ${
                             isLatest ? 'scale-110 z-10' : ''
                           }`}
                         >

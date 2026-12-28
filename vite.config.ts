@@ -65,6 +65,77 @@ function unwrapCssLayers(css: string): string {
   return out;
 }
 
+/**
+ * Convert CSS Media Query Level 4 range syntax (e.g. `(width>=64rem)`, `(width<40rem)`)
+ * into classic Level 3 `(min-width:64rem)` / `(max-width:...)` syntax so older
+ * Chromium / Windows Edge / Android WebView browsers evaluate all responsive
+ * sm:/md:/lg:/xl:/2xl: Tailwind v4 breakpoints identically to modern browsers.
+ */
+function convertMediaRangeQueries(css: string): string {
+  return css.replace(/@media\s+([^{]+)/g, (_full, condition: string) => {
+    let next = condition;
+
+    // Two-sided range: (40rem<=width<=64rem) or (40rem < width < 64rem)
+    next = next.replace(
+      /\(\s*([\d.]+(?:px|rem|em|vw|vh))\s*(<=|<)\s*(width|height)\s*(<=|<)\s*([\d.]+(?:px|rem|em|vw|vh))\s*\)/g,
+      (_m, low, op1, prop, op2, high) => {
+        const minExpr = op1 === '<=' ? low : `calc(${low} + 0.02px)`;
+        const maxExpr = op2 === '<=' ? high : `calc(${high} - 0.02px)`;
+        return `(min-${prop}:${minExpr}) and (max-${prop}:${maxExpr})`;
+      },
+    );
+
+    // Property on left: (width>=64rem), (width<=40rem), (width>64rem), (width<40rem)
+    next = next.replace(
+      /\(\s*(width|height)\s*(>=|<=|>|<)\s*([\d.]+(?:px|rem|em|vw|vh))\s*\)/g,
+      (_m, prop: string, op: string, val: string) => {
+        if (op === '>=') return `(min-${prop}:${val})`;
+        if (op === '<=') return `(max-${prop}:${val})`;
+        if (op === '>') return `(min-${prop}:calc(${val} + 0.02px))`;
+        return `(max-${prop}:calc(${val} - 0.02px))`;
+      },
+    );
+
+    // Value on left: (64rem<=width)
+    next = next.replace(
+      /\(\s*([\d.]+(?:px|rem|em|vw|vh))\s*(>=|<=|>|<)\s*(width|height)\s*\)/g,
+      (_m, val: string, op: string, prop: string) => {
+        if (op === '<=') return `(min-${prop}:${val})`;
+        if (op === '>=') return `(max-${prop}:${val})`;
+        if (op === '<') return `(min-${prop}:calc(${val} + 0.02px))`;
+        return `(max-${prop}:calc(${val} - 0.02px))`;
+      },
+    );
+
+    return `@media ${next}`;
+  });
+}
+
+/**
+ * Add classic `vh` fallback immediately before any CSS declaration using `dvh`/`svh`/`lvh`
+ * so older browsers (< Chrome 108) keep modal max-height constraints instead of dropping them.
+ */
+function addDynamicViewportFallbacks(css: string): string {
+  return css.replace(
+    /([;{]\s*)(max-height|min-height|height)\s*:\s*([^;}]*\b[\d.]+(?:dvh|svh|lvh)\b[^;}]*)/g,
+    (_m, sep: string, prop: string, val: string) => {
+      const fallback = val.replace(/\b([\d.]+)(?:dvh|svh|lvh)\b/g, '$1vh');
+      if (fallback === val) return `${sep}${prop}:${val}`;
+      return `${sep}${prop}:${fallback};${prop}:${val}`;
+    },
+  );
+}
+
+/**
+ * Apply full cross-browser CSS compatibility transforms for Tailwind v4 production builds:
+ *  1. Unwrap @layer blocks in source order (for browsers without Cascade Layers)
+ *  2. Rewrite @media (width>=...) range queries to classic min-width/max-width
+ *  3. Inject vh fallbacks before dvh/svh/lvh height declarations
+ */
+function applyCssCompatTransforms(css: string): string {
+  return addDynamicViewportFallbacks(convertMediaRangeQueries(unwrapCssLayers(css)));
+}
+
 function getThemeImagePrecacheEntries(): Array<{url: string; revision: string}> {
   const dir = path.resolve(CURRENT_DIR, 'src/assets/images');
   if (!fs.existsSync(dir)) return [];
@@ -97,7 +168,7 @@ export default defineConfig(() => {
         generateBundle(_options, bundle) {
           for (const item of Object.values(bundle)) {
             if (item.type === 'asset' && item.fileName.endsWith('.css') && typeof item.source === 'string') {
-              item.source = unwrapCssLayers(item.source);
+              item.source = applyCssCompatTransforms(item.source);
             }
           }
         },
@@ -189,6 +260,7 @@ export default defineConfig(() => {
       },
     ],
     build: {
+      cssTarget: 'chrome87',
       rollupOptions: {
         output: {
           manualChunks(id: string) {

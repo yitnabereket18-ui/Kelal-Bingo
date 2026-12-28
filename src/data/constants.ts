@@ -711,6 +711,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   volume: 0.9,
   voiceVolume: 0.95,
   sfxVolume: 0.75,
+  drumVolume: 0.75,
+  ballPopVolume: 0.75,
   sfxEnabled: true,
   ambienceVolume: 0.25,
   ambienceEnabled: false,

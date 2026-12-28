@@ -299,7 +299,9 @@ export interface AppSettings {
   soundEnabled: boolean;
   volume: number; // legacy master volume (0 to 1)
   voiceVolume: number; // 0 to 1
-  sfxVolume: number; // 0 to 1
+  sfxVolume: number; // 0 to 1 (master effects & win/coin jingles)
+  drumVolume?: number; // 0 to 1 (independent drum roll SFX volume)
+  ballPopVolume?: number; // 0 to 1 (independent ball pop draw SFX volume)
   sfxEnabled: boolean;
   ambienceVolume: number; // 0 to 1
   ambienceEnabled: boolean;
